@@ -1832,3 +1832,14 @@ body { overflow-x: clip; }
   .den-page .spine-year { font-size: .48rem; letter-spacing: -.02em; }
   .den-page .spine-criterion-mark { width: 17px; height: 17px; font-size: .62rem; }
 }
+
+/* Settings page (v12.12): its own page instead of a panel above every page. */
+.settings-page { display: grid; gap: 16px; width: min(100%, 760px); margin: 0 auto; padding-bottom: 32px; }
+.settings-page-header h1 { margin: 2px 0 0; color: var(--ink); font: 800 clamp(2rem, 5vw, 2.8rem)/1 var(--display); letter-spacing: -.02em; }
+.settings-page .settings-panel { margin: 0; }
+.settings-page .settings-panel h2 { margin: 0 0 6px; color: var(--ink); font: 700 1.2rem/1.2 var(--display); }
+.settings-button[aria-current="page"] { color: var(--ink); background: rgba(255, 255, 255, .08); }
+/* A film taken off the shelf shows a large cover (v12.12); it may rise above the cabinet. */
+.den-page .shelf-unit { overflow: visible; }
+.shelf-pullout { width: clamp(200px, 26vw, 240px); }
+@media (max-width: 700px) { .shelf-pullout { width: min(56vw, 220px); bottom: 26px; } }

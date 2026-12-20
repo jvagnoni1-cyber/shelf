@@ -43,7 +43,7 @@ import { StarRating } from "../components/star-rating";
 import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
-import { Accession } from "../components/detail-shared";
+import { Accession, DetailBack } from "../components/detail-shared";
 import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
 import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
@@ -51,10 +51,11 @@ import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list";
-type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "settings" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
+  if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
   if (!match) return { kind: "tab" };
   let value: string;
@@ -129,7 +130,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.11";
+const APP_VERSION = "12.12";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -531,7 +532,6 @@ export default function Home() {
   const [hydrated, setHydrated] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [backupMessage, setBackupMessage] = useState("");
-  const [dataToolsOpen, setDataToolsOpen] = useState(false);
   const canSave = useRef(false);
   const savedSnapshot = useRef<string | null>(null);
   const restoreInput = useRef<HTMLInputElement>(null);
@@ -573,6 +573,10 @@ export default function Home() {
     window.location.hash = "/shelf";
     window.scrollTo({ top: 0 });
   }
+  function openSettings() {
+    window.location.hash = "/settings";
+    window.scrollTo({ top: 0 });
+  }
   function openPerson(slug: string) {
     window.location.hash = `/person/${encodeURIComponent(slug)}`;
     window.scrollTo({ top: 0 });
@@ -584,7 +588,8 @@ export default function Home() {
   }
   // Film and person pages belong to the library, so its tab stays lit there;
   // the shelf page belongs to Home.
-  const navTab: ShelfTab = route.kind === "tab" ? tab : route.kind === "shelf" ? "home" : "library";
+  // No tab is lit on the settings page, so any tab leads back out of it.
+  const navTab: ShelfTab | "" = route.kind === "settings" ? "" : route.kind === "tab" ? tab : route.kind === "shelf" ? "home" : "library";
   const onHome = route.kind === "tab" && tab === "home";
 
   // Register the service worker and listen for installability on first load.
@@ -1089,7 +1094,7 @@ export default function Home() {
             <div><span className="brand-name">shelf</span><span className="brand-subtitle">YOUR FILMS. YOUR EDITIONS.</span></div>
           </button>
           <div className="header-actions">
-            <Button type="button" variant="ghost" className="settings-button" onClick={() => setDataToolsOpen((value) => !value)} aria-expanded={dataToolsOpen} aria-label="Settings"><Settings /> <span>Settings</span></Button>
+            <Button type="button" variant="ghost" className="settings-button" onClick={() => (route.kind === "settings" ? leaveRoute() : openSettings())} aria-current={route.kind === "settings" ? "page" : undefined} aria-label="Settings"><Settings /> <span>Settings</span></Button>
             <Button type="button" className="add-title-button" onClick={openBlankEditor}><Plus /> <span>Add title</span></Button>
           </div>
         </div>
@@ -1103,7 +1108,7 @@ export default function Home() {
         </Tabs>
       </header>
 
-      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : "catalogue-shell"}>
+      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : "catalogue-shell"}>
         {route.kind === "shelf" && <section className="den-page" aria-labelledby="den-title">
           <button type="button" className="den-back" onClick={leaveRoute}><ChevronLeft aria-hidden="true" /> Home</button>
           <header className="den-header">
@@ -1157,16 +1162,29 @@ export default function Home() {
           onOpenFilm={openFilm}
           renderPoster={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
         />}
+        {route.kind === "settings" && <section className="settings-page" aria-labelledby="settings-title">
+          <DetailBack onBack={leaveRoute} />
+          <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
+          {storageError && <p role="alert" className="data-warning">{storageError}</p>}
+          <section className="settings-panel" aria-labelledby="settings-app">
+            <div><h2 id="settings-app">App</h2><p>Install Shelf on this device, or update it to the latest version. Updating never removes your collection.</p></div>
+            <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /></div>
+            <p className="app-version">Shelf version {APP_VERSION}</p>
+          </section>
+          <section className="settings-panel" aria-labelledby="settings-backup">
+            <div><h2 id="settings-backup">Backup &amp; restore</h2><p>Your collection, ratings and shelf are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
+            <div className="backup-actions"><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button></div>
+            <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
+            <p className="results-note">Backup includes both lists, editions, ratings, your shelf, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
+            {backupMessage && <p role="status">{backupMessage}</p>}
+          </section>
+          <section className="settings-panel" aria-labelledby="settings-export">
+            <div><h2 id="settings-export">Export</h2><p>Spreadsheet files (CSV) of your lists, for Excel, Numbers or Google Sheets.</p></div>
+            <div className="backup-actions"><Button variant="outline" onClick={() => exportCollection("owned")} disabled={!ownedItems.length}><Download /> Export collection</Button><Button variant="outline" onClick={() => exportCollection("wanted")} disabled={!wantedItems.length}><Download /> Export wantlist</Button></div>
+          </section>
+        </section>}
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
-        {dataToolsOpen && <section className="backup-panel settings-panel" aria-label="App settings, backup and restore">
-          <div><p className="eyebrow">App &amp; data</p><strong>Keep your shelf safe</strong><p>Your collection, ratings and shelf are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
-          <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button><Button variant="outline" onClick={() => exportCollection("owned")} disabled={!ownedItems.length}><Download /> Export collection</Button><Button variant="outline" onClick={() => exportCollection("wanted")} disabled={!wantedItems.length}><Download /> Export wantlist</Button></div>
-          <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
-          <p className="results-note">Backup includes both lists, editions, ratings, your shelf, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
-          <p className="app-version">Shelf version {APP_VERSION}</p>
-          {backupMessage && <p role="status">{backupMessage}</p>}
-        </section>}
         {tab === "home" ? (
           <div className="profile-page wall-home">
             <section className="wall-hero" aria-labelledby="wall-title">

@@ -181,3 +181,9 @@ Do not replace posters with person/director images. Future poster matching shoul
 - A film taken off the shelf floats over it as `.shelf-pullout` (placed by `DisplayShelf` from its spine's position) instead of widening the row.
 - Cabinet look: panelled back wall, frame, brass picture light, bookends and a "The Collection" nameplate. `ShelfStats` shows format counts, year range and decades.
 - "Waiting in the wings": up to 12 owned films not on the shelf; one tap puts a film on the shelf.
+
+## v12.12
+
+- Settings is its own page (`#/settings`, route kind `settings`): App (install, update, version), Backup & restore, Export. The old panel above every page and `dataToolsOpen` are gone. No tab is lit there, so any tab leaves it.
+- A film taken off the shelf shows a larger cover (200–240px wide, up to 220px on phones); the cabinet no longer clips it.
+- `ROADMAP.md` holds the owner's later ideas (TV, collection value, social, news, marketplace) with suggested order.
