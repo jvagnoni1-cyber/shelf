@@ -9,6 +9,9 @@
 //   - default poster: an already-bundled /posters/ file is kept; otherwise the
 //     library's TMDB poster, otherwise TMDB's best-voted poster.
 //   - up to ALTERNATES more posters from TMDB's list, for the poster picker.
+//     TMDB often holds near-identical copies of one design (re-uploads,
+//     crops, a different title block), so each candidate is compared with a
+//     visual fingerprint and skipped if it looks like one already chosen.
 // Images are saved as WebP. Existing files are skipped, so a stopped run can be
 // resumed. Then:
 //   - external poster URLs in app/film-library.ts, app/film-expansion*.json and
@@ -36,6 +39,11 @@ const LIBRARY_SOURCES = ["film-library.ts", "film-expansion.json", "film-expansi
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
 export const ALTERNATES = 3;
 const CONCURRENCY = 6;
+// Fingerprint: 16x16 brightness gradients (240 bits). Unrelated posters
+// differ in about 120 bits; repeats of one design mostly under 95.
+export const MIN_DIFFERENCE = 96;
+const HASH_W = 17;
+const HASH_H = 16;
 
 // /posters/<16 hex>.webp, matching the pattern the app accepts for local art.
 export function localPosterPath(source) {
@@ -47,12 +55,63 @@ export function tmdbFilePath(url) {
   return match ? match[1] : null;
 }
 
+// A full-image fingerprint plus a few crops, so the same artwork with a
+// different border, credit block or framing still counts as a repeat.
+const HASH_CROPS = [[0, 0, 1, 1], [0.08, 0.08, 0.84, 0.84], [0, 0, 1, 0.85], [0, 0.15, 1, 0.85], [0.1, 0, 0.8, 1]];
+
+export async function posterHash(file) {
+  const { width, height } = await sharp(file).metadata();
+  const hashes = [];
+  for (const [left, top, cropWidth, cropHeight] of HASH_CROPS) {
+    const x = Math.floor(left * width);
+    const y = Math.floor(top * height);
+    const area = { left: x, top: y, width: Math.min(width - x, Math.floor(cropWidth * width)), height: Math.min(height - y, Math.floor(cropHeight * height)) };
+    const pixels = await sharp(file).extract(area).greyscale().resize(HASH_W, HASH_H, { fit: "fill" }).raw().toBuffer();
+    const bits = new Uint8Array((HASH_W - 1) * HASH_H);
+    let index = 0;
+    for (let row = 0; row < HASH_H; row += 1) {
+      for (let column = 0; column < HASH_W - 1; column += 1) bits[index++] = pixels[row * HASH_W + column] > pixels[row * HASH_W + column + 1] ? 1 : 0;
+    }
+    hashes.push(bits);
+  }
+  return hashes;
+}
+
+export function hashDistance(a, b) {
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) difference += 1;
+  return difference;
+}
+
+// Smallest difference between two posters: whole against whole, and each
+// one's crops against the other whole. Plain bit arrays compare directly.
+export function posterDistance(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b)) return hashDistance(a, b);
+  return Math.min(...a.map((hash) => hashDistance(hash, b[0])), ...b.map((hash) => hashDistance(a[0], hash)));
+}
+
+// Keeps candidates (in order) that differ enough from the default and from
+// each other, up to `limit`. `getHash` returns null for an unusable image.
+export async function pickDistinct(defaultHash, candidates, getHash, limit = ALTERNATES, minDifference = MIN_DIFFERENCE) {
+  const kept = [];
+  const seen = defaultHash ? [defaultHash] : [];
+  for (const candidate of candidates) {
+    if (kept.length >= limit) break;
+    const hash = await getHash(candidate);
+    if (!hash) continue;
+    if (seen.some((other) => posterDistance(hash, other) < minDifference)) continue;
+    kept.push(candidate);
+    seen.push(hash);
+  }
+  return kept;
+}
+
 // Which TMDB files a film needs. `artworkUrl` is the library's current value.
 export function planFilm(artworkUrl, tmdbPosters = []) {
   const keepLocal = typeof artworkUrl === "string" && artworkUrl.startsWith("/posters/");
   const libraryFile = tmdbFilePath(artworkUrl);
   const defaultFile = keepLocal ? null : libraryFile ?? tmdbPosters[0] ?? null;
-  const alternates = tmdbPosters.filter((file) => file !== defaultFile && file !== libraryFile).slice(0, ALTERNATES);
+  const alternates = tmdbPosters.filter((file) => file !== defaultFile && file !== libraryFile);
   return {
     defaultPath: keepLocal ? artworkUrl : defaultFile ? localPosterPath(defaultFile) : null,
     defaultFile,
@@ -121,14 +180,34 @@ export async function main(argv) {
     return { film, key, ...planFilm(film.artworkUrl, credits.films[key]?.posters ?? []) };
   });
 
-  const jobs = [];
-  for (const plan of plans) {
-    if (plan.defaultFile) jobs.push({ file: plan.defaultFile, size: "w500", width: 500, quality: 78 });
-    for (const alternate of plan.alternates) jobs.push({ file: alternate.file, size: "w342", width: 342, quality: 74 });
-  }
+  const jobs = plans.filter((plan) => plan.defaultFile).map((plan) => ({ file: plan.defaultFile, size: "w500", width: 500, quality: 78 }));
   const ok = new Set();
-  console.log(`${plans.length} films, ${jobs.length} images to check`);
+  console.log(`${plans.length} films, ${jobs.length} default posters to check`);
   await runPool(jobs, async (job) => { if (await download(job.file, job.size, job.width, job.quality)) ok.add(job.file); });
+
+  // Alternates: walk each film's candidates, downloading as needed, and keep
+  // the first ALTERNATES that look different from what is already chosen.
+  const hashOf = async (publicPath) => {
+    try {
+      return await posterHash(path.join(ROOT, "public", publicPath));
+    } catch {
+      return null;
+    }
+  };
+  let skipped = 0;
+  console.log("Choosing distinct alternates");
+  await runPool(plans, async (plan) => {
+    const defaultHash = plan.defaultPath ? await hashOf(plan.defaultPath) : null;
+    let checked = 0;
+    const chosen = await pickDistinct(defaultHash, plan.alternates, async (alternate) => {
+      if (!(await download(alternate.file, "w342", 342, 74))) return null;
+      checked += 1;
+      return hashOf(alternate.path);
+    });
+    for (const alternate of chosen) ok.add(alternate.file);
+    skipped += checked - chosen.length;
+    plan.alternates = chosen;
+  });
 
   // Point the library at the local files.
   const replacements = new Map();
@@ -168,6 +247,21 @@ export async function main(argv) {
     };
   }
   writeFile(CREDITS_OUT, JSON.stringify({ source: credits.source ?? null, generatedAt: new Date().toISOString(), films }));
+
+  // Remove bundled WebP files nothing points at any more (skipped repeats).
+  let removed = 0;
+  if (!Number.isFinite(args.limit)) {
+    const referenced = new Set();
+    for (const source of [...LIBRARY_SOURCES, CREDITS_OUT]) for (const match of fs.readFileSync(source, "utf8").matchAll(/\/posters\/[a-f0-9]{16}\.(?:webp|jpg|png)/g)) referenced.add(match[0]);
+    for (const name of fs.readdirSync(POSTER_DIR)) {
+      if (/^[a-f0-9]{16}\.webp$/.test(name) && !referenced.has(`/posters/${name}`)) {
+        fs.unlinkSync(path.join(POSTER_DIR, name));
+        removed += 1;
+      }
+    }
+  }
+  const alternateCount = plans.reduce((total, plan) => total + plan.alternates.length, 0);
+  console.log(`${alternateCount} distinct alternates chosen, ${skipped} look-alikes skipped, ${removed} unused files removed.`);
 
   const missing = plans.filter((plan) => !plan.defaultPath || (plan.defaultFile && !ok.has(plan.defaultFile))).length;
   console.log(`Done. ${ok.size} images bundled, ${replacements.size + Object.keys(addedCovers).length} library posters now local, ${missing} films without a poster.`);

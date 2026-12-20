@@ -94,7 +94,7 @@ const VIEW_KEY = "disc-archive:view:v1";
 const RATINGS_KEY = "disc-archive:ratings:v1";
 const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.2";
+const APP_VERSION = "12.3";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];

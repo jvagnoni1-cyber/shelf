@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadModule, summarisePosters } from "../scripts/import-tmdb.mjs";
-import { ALTERNATES, localPosterPath, planFilm, tmdbFilePath } from "../scripts/bundle-posters.mjs";
+import { ALTERNATES, MIN_DIFFERENCE, hashDistance, localPosterPath, pickDistinct, planFilm, tmdbFilePath } from "../scripts/bundle-posters.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -34,7 +34,8 @@ test("planFilm keeps bundled art, prefers the library's TMDB poster, and never r
   const kept = planFilm("/posters/0123456789abcdef.jpg", list);
   assert.equal(kept.defaultPath, "/posters/0123456789abcdef.jpg");
   assert.equal(kept.defaultFile, null);
-  assert.equal(kept.alternates.length, ALTERNATES);
+  // Every other TMDB poster is a candidate; pickDistinct narrows them down.
+  assert.equal(kept.alternates.length, list.length);
 
   const fromLibrary = planFilm("https://image.tmdb.org/t/p/w500/c.jpg", list);
   assert.equal(fromLibrary.defaultFile, "/c.jpg");
@@ -42,7 +43,7 @@ test("planFilm keeps bundled art, prefers the library's TMDB poster, and never r
 
   const fromTmdb = planFilm(undefined, list);
   assert.equal(fromTmdb.defaultFile, "/a.jpg");
-  assert.deepEqual(fromTmdb.alternates.map((alternate) => alternate.file), ["/b.jpg", "/c.jpg", "/d.jpg"]);
+  assert.deepEqual(fromTmdb.alternates.map((alternate) => alternate.file), ["/b.jpg", "/c.jpg", "/d.jpg", "/e.jpg"]);
 
   assert.equal(planFilm("https://upload.wikimedia.org/x.jpg", []).defaultPath, null);
 });
@@ -63,4 +64,23 @@ test("applyCredits adds cast to the people index and exposes local alternate pos
   assert.ok(people.getPerson("fumio-hayasaka").films.some((entry) => entry.role === "Music"));
   assert.ok(people.getPerson("akira-kurosawa"), "directors survive a rebuild");
   assert.deepEqual([...people.posterVariants(film.key)], ["/posters/0123456789abcdef.webp"]);
+});
+
+test("pickDistinct skips look-alikes and replaces them with the next different poster", async () => {
+  const size = 240;
+  const base = new Uint8Array(size);
+  const flip = (hash, count, offset = 0) => hash.map((bit, index) => (index >= offset && index < offset + count ? 1 - bit : bit));
+  const hashes = {
+    copy: flip(base, 20), // same design, small changes
+    other: flip(base, 120), // a different design
+    otherCopy: flip(flip(base, 120), 10, 200), // a repeat of "other"
+    third: flip(base, 120, 120),
+    fourth: flip(base, 110, 60),
+    broken: null,
+  };
+  assert.ok(hashDistance(hashes.copy, base) < MIN_DIFFERENCE);
+  const chosen = await pickDistinct(base, ["copy", "broken", "other", "otherCopy", "third", "fourth"], async (name) => hashes[name]);
+  assert.deepEqual(chosen.slice(0, 2), ["other", "third"]);
+  assert.ok(!chosen.includes("copy") && !chosen.includes("otherCopy"));
+  assert.ok(chosen.length <= ALTERNATES);
 });
