@@ -5,7 +5,7 @@ import ts from "typescript";
 
 // spineStyleFor is a pure function; compile just that export.
 const source = fs.readFileSync(new URL("../components/display-shelf.tsx", import.meta.url), "utf8");
-const fn = source.slice(source.indexOf("export function spineStyleFor"), source.indexOf("const BAND_TEXT"));
+const fn = source.slice(source.indexOf("export function spineStyleFor"), source.indexOf("// Every slot is a DVD case tall"));
 const js = ts.transpileModule(fn, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const exports = {};
 new Function("exports", js)(exports);

@@ -1,5 +1,6 @@
 // App caches are disposable. Collection data lives in localStorage and is never cleared here.
-const CACHE_NAME = "shelf-app-v12.21";
+const CACHE_NAME = "shelf-app-v12.22";
+const LOGO_CACHE = "shelf-logos-v1";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
@@ -16,6 +17,17 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  // Film logos for the spines: kept across app updates so shelves work offline.
+  if (url.pathname === "/api/logo" && !url.searchParams.has("status")) {
+    event.respondWith(caches.open(LOGO_CACHE).then(async (cache) => {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) event.waitUntil(cache.put(request, response.clone()));
+      return response;
+    }));
+    return;
+  }
   // Never cache API, authentication, or React server-component responses.
   if (url.pathname.startsWith("/api/") || request.headers.has("rsc") || url.searchParams.has("_rsc")) return;
   if (request.mode === "navigate") {

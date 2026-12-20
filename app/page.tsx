@@ -55,6 +55,8 @@ import { BOOKEND_DESIGNS, BookendArt, bookendSettingsFrom, DEFAULT_BOOKENDS, ENG
 import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, spineStyleFor, type ShelfBook } from "../components/display-shelf";
 import { LibraryStacks, type StackBook } from "../components/library-stacks";
 import { AccountPanel, initialsOf } from "../components/account-panel";
+import { DEFAULT_SPINE_DESIGN, isSpineDesign, type SpineDesign, type SpineFilm } from "../components/movie-spine";
+import { ShelfAppearance } from "../components/shelf-appearance";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
 import { useCloudAccount } from "../lib/use-cloud-account";
 import type { StateRow } from "../lib/cloud-sync";
@@ -173,9 +175,10 @@ const SHELF_THEMES = [["den", "The Den"], ["gallery", "Gallery"], ["noir", "Noir
 type ShelfTheme = (typeof SHELF_THEMES)[number][0];
 const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(([id]) => id === value);
 const BOOKENDS_KEY = "disc-archive:bookends:v1";
+const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.21";
+const APP_VERSION = "12.22";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -694,6 +697,8 @@ export default function Home() {
       else if (isShelfTheme(storedTheme)) setShelfTheme(storedTheme);
       try { const storedProfile: unknown = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"); if (storedProfile && typeof storedProfile === "object" && typeof (storedProfile as { name?: unknown }).name === "string") setProfileName((storedProfile as { name: string }).name.slice(0, 40)); } catch { /* Keep the default profile. */ }
       try { setBookends(bookendSettingsFrom(JSON.parse(localStorage.getItem(BOOKENDS_KEY) || "null"))); } catch { /* Keep the default bookends. */ }
+      const storedDesign = localStorage.getItem(SPINE_DESIGN_KEY);
+      if (isSpineDesign(storedDesign)) setSpineDesign(storedDesign);
       const storedView = localStorage.getItem(VIEW_KEY);
       if (storedView === "list" || storedView === "grid" || storedView === "shelves") setView(storedView);
       const storedRatings: unknown = JSON.parse(localStorage.getItem(RATINGS_KEY) || "{}");
@@ -887,8 +892,11 @@ export default function Home() {
       format: edition?.format,
       label: edition?.label,
       edition: edition?.edition,
+      packaging: edition?.packaging,
+      discs: Number(edition?.discCount) || undefined,
+      catalogue: edition ? ownedOrder.get(edition.id) : undefined,
     };
-  }, [ownedItems, posterChoices]);
+  }, [ownedItems, posterChoices, ownedOrder]);
   const shelfBooks = useMemo<ShelfBook[]>(() => shelfFilms.map(({ key, film }) => shelfBookFor(key, film)), [shelfFilms, shelfBookFor]);
   // Owned films not on the shelf yet, newest first: one tap puts them up.
   const shelfCandidates = useMemo<ShelfBook[]>(() => {
@@ -982,6 +990,12 @@ export default function Home() {
     try { localStorage.setItem(SHELF_THEME_KEY, theme); } catch { /* Optional preference. */ }
   }
   const [bookends, setBookends] = useState<BookendSettings>(DEFAULT_BOOKENDS);
+  // How cases look on every shelf (Settings → Shelf appearance).
+  const [spineDesign, setSpineDesign] = useState<SpineDesign>(DEFAULT_SPINE_DESIGN);
+  function chooseSpineDesign(design: SpineDesign) {
+    setSpineDesign(design);
+    try { localStorage.setItem(SPINE_DESIGN_KEY, design); } catch { /* Optional preference. */ }
+  }
   function changeBookends(change: Partial<BookendSettings>) {
     setBookends((current) => {
       const next = bookendSettingsFrom({ ...current, ...change });
@@ -1007,9 +1021,36 @@ export default function Home() {
     const item = record.item;
     const key = filmKey(item.title, item.year);
     return [{ id: item.id, key, title: item.title, year: item.year, director: item.director, format: item.format, label: item.label, edition: item.edition,
+      packaging: item.packaging, discs: Number(item.discCount) || undefined, catalogue: ownedOrder.get(item.id) ?? catalogueNumber(key),
       coverSrc: resolveArtwork(posterChoices, item.title, item.year, item.artworkUrl || libraryArtworkByFilm.get(key), item.cover),
       group: query.trim() ? undefined : stackGroup(item, sort) }];
-  }), [shownView, visibleRecords, posterChoices, libraryArtworkByFilm, sort, query]);
+  }), [shownView, visibleRecords, posterChoices, libraryArtworkByFilm, sort, query, ownedOrder]);
+  // Settings previews: a few of the person's own editions, a mix of formats
+  // where there is one; a sample of well-known films for an empty collection.
+  const appearanceFilms = useMemo<SpineFilm[]>(() => {
+    if (route.kind !== "settings") return [];
+    const toFilm = (item: DiscItem): SpineFilm => {
+      const key = filmKey(item.title, item.year);
+      return { id: item.id, key, title: item.title, year: item.year, format: item.format, label: item.label, packaging: item.packaging, edition: item.edition,
+        discs: Number(item.discCount) || undefined, catalogue: ownedOrder.get(item.id),
+        coverSrc: resolveArtwork(posterChoices, item.title, item.year, item.artworkUrl || libraryArtworkByFilm.get(key), item.cover) };
+    };
+    const newest = [...ownedItems].sort((a, b) => b.addedAt - a.addedAt);
+    const picked: DiscItem[] = [];
+    const kinds = [/criterion/i, /4k|uhd/i, /blu/i, /dvd/i, /steel/i];
+    for (const kind of kinds) {
+      const found = newest.find((item) => !picked.includes(item) && kind.test(`${item.label} ${item.format} ${item.packaging}`));
+      if (found) picked.push(found);
+    }
+    for (const item of newest) { if (picked.length >= 7) break; if (!picked.includes(item)) picked.push(item); }
+    if (picked.length >= 4) return picked.slice(0, 7).map(toFilm);
+    const formats = ["Blu-ray", "4K UHD", "DVD", "Blu-ray", "4K UHD", "Blu-ray", "DVD"];
+    return [...picked.map(toFilm), ...FEATURED_FILMS.slice(0, 7 - picked.length).map((film, index) => {
+      const key = filmKey(film.title, film.year || undefined);
+      return { id: `sample-${key}`, key, title: film.title, year: film.year || undefined, format: formats[index], label: index === 3 ? "Criterion" : undefined, catalogue: index + 1,
+        coverSrc: resolveArtwork(posterChoices, film.title, film.year || undefined, film.artworkUrl) };
+    })];
+  }, [route.kind, ownedItems, ownedOrder, posterChoices, libraryArtworkByFilm]);
   const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All");
 
   function clearFilters() {
@@ -1232,12 +1273,14 @@ export default function Home() {
   }
 
   // Accounts: this device's data syncs with the signed-in account.
-  const cloudState = useMemo<StateRow>(() => ({ shelf, ratings, shelf_theme: shelfTheme, bookends: bookends as unknown as Record<string, unknown>, poster_choices: posterChoices }), [shelf, ratings, shelfTheme, bookends, posterChoices]);
+  const cloudState = useMemo<StateRow>(() => ({ shelf, ratings, shelf_theme: shelfTheme, bookends: { ...bookends, spineDesign } as unknown as Record<string, unknown>, poster_choices: posterChoices }), [shelf, ratings, shelfTheme, bookends, spineDesign, posterChoices]);
   const applyCloudState = useCallback((state: StateRow) => {
     if (Array.isArray(state.shelf)) setShelf(canonicalKeyList(state.shelf.filter((value): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
     if (state.ratings && typeof state.ratings === "object") setRatings(canonicalKeyMap(Object.fromEntries(Object.entries(state.ratings).filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] >= 0.5 && entry[1] <= 5 && entry[1] * 2 === Math.round(entry[1] * 2)))));
     const theme = state.shelf_theme === "video" ? "neon" : state.shelf_theme;
     if (isShelfTheme(theme)) { setShelfTheme(theme); try { localStorage.setItem(SHELF_THEME_KEY, theme); } catch { /* Optional preference. */ } }
+    const nextDesign = state.bookends?.spineDesign;
+    if (isSpineDesign(nextDesign)) { setSpineDesign(nextDesign); try { localStorage.setItem(SPINE_DESIGN_KEY, nextDesign); } catch { /* Optional preference. */ } }
     const nextBookends = bookendSettingsFrom(state.bookends);
     setBookends(nextBookends);
     try { localStorage.setItem(BOOKENDS_KEY, JSON.stringify(nextBookends)); } catch { /* Optional preference. */ }
@@ -1310,6 +1353,7 @@ export default function Home() {
             onBrowse={() => changeTab("library")}
             renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
             bookends={bookends}
+            design={spineDesign}
           />
           {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}
           <fieldset className="den-themes">
@@ -1385,6 +1429,7 @@ export default function Home() {
           <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
           {storageError && <p role="alert" className="data-warning">{storageError}</p>}
           <AccountPanel account={account} localName={profileName} />
+          <ShelfAppearance design={spineDesign} onChange={chooseSpineDesign} films={appearanceFilms} />
           <section className="settings-panel" aria-labelledby="settings-app">
             <div><h2 id="settings-app">App</h2><p>Install Shelf on this device, or update it to the latest version. Updating never removes your collection.</p></div>
             <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /></div>
@@ -1553,7 +1598,7 @@ export default function Home() {
               <p className="results-note people-only-note">No film titles match. Open a person above to see their films.</p>
             ) : visibleRecords.length ? (
               <>
-                {shownView === "shelves" ? <LibraryStacks books={stackBooks} onOpenFilm={openFilm} onEdit={(id) => { const item = items.find((entry) => entry.id === id); if (item) openItemEditor(item); }} renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />} /> :
+                {shownView === "shelves" ? <LibraryStacks books={stackBooks} design={spineDesign} onOpenFilm={openFilm} onEdit={(id) => { const item = items.find((entry) => entry.id === id); if (item) openItemEditor(item); }} renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />} /> :
                 <div className={shownView === "grid" ? "cover-grid" : "cover-list"}>
                   {visibleRecords.map((record) => {
                     const statuses = record.kind === "library" ? statusByFilm.get(record.key) : undefined;

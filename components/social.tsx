@@ -7,6 +7,7 @@ import type { FeedEntry, Profile, PublicEdition, PublicState } from "../lib/clou
 import { filmKey } from "../lib/film-keys";
 import { initialsOf } from "./account-panel";
 import { LibraryStacks, type StackBook } from "./library-stacks";
+import { isSpineDesign } from "./movie-spine";
 
 export type PosterArgs = { title: string; year?: number; artworkUrl?: string; cover?: string };
 type RenderPoster = (args: PosterArgs) => ReactNode;
@@ -154,10 +155,14 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
   });
   const firstAdded = Math.min(...owned.map((edition) => Number(edition.added_at) || Infinity));
   const list = tab === "owned" ? owned : wanted;
+  // Acquisition numbers for Archive spines: the order things were added.
+  const acquired = new Map([...owned].sort((a, b) => (Number(a.added_at) || 0) - (Number(b.added_at) || 0)).map((edition, index) => [edition.id, index + 1]));
+  const ownerDesign = isSpineDesign(state?.bookends?.spineDesign) ? state.bookends.spineDesign : undefined;
   const books: StackBook[] = list.map((edition) => {
     const key = filmKey(edition.title, edition.year ?? undefined);
     const first = edition.title.trim().charAt(0).toUpperCase();
     return { id: edition.id, key, title: edition.title, year: edition.year ?? undefined, director: edition.director, format: edition.format, label: edition.label, edition: edition.edition,
+      packaging: edition.packaging, discs: Number(edition.disc_count) || undefined, catalogue: acquired.get(edition.id),
       coverSrc: edition.cover || edition.artwork_url || filmForKey(key)?.artworkUrl || "",
       group: /[A-Z]/.test(first) ? first : "#" };
   }).sort((a, b) => a.title.localeCompare(b.title));
@@ -200,7 +205,7 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
           </div>
         </div>
         {!list.length ? <p className="people-empty">{tab === "owned" ? "Nothing in the collection yet." : "The wantlist is empty."}</p>
-          : view === "shelves" ? <LibraryStacks books={books} onOpenFilm={onOpenFilm} renderCover={(book) => renderPoster({ title: book.title, year: book.year, artworkUrl: book.coverSrc })} />
+          : view === "shelves" ? <LibraryStacks books={books} design={ownerDesign} onOpenFilm={onOpenFilm} renderCover={(book) => renderPoster({ title: book.title, year: book.year, artworkUrl: book.coverSrc })} />
           : <ul className="public-grid">{list.map((edition) => {
             const key = filmKey(edition.title, edition.year ?? undefined);
             return <li key={edition.id}><button type="button" onClick={() => onOpenFilm(key)}>

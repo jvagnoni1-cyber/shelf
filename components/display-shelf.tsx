@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, Film, Plus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BookendArt, DEFAULT_BOOKENDS, type BookendSettings } from "./bookends";
+import { DEFAULT_SPINE_DESIGN, MovieSpine, type SpineDesign } from "./movie-spine";
 
 export const SHELF_LIMIT = 10;
 
@@ -15,6 +16,9 @@ export type ShelfBook = {
   format?: string; // the owned edition's format, if any
   label?: string; // the owned edition's label, e.g. "Criterion"
   edition?: string;
+  packaging?: string;
+  discs?: number;
+  catalogue?: number; // acquisition number of the owned edition
 };
 
 type SpineStyle = "criterion" | "uhd" | "bluray" | "dvd" | "plain";
@@ -27,11 +31,8 @@ export function spineStyleFor(format = "", label = ""): SpineStyle {
   return "plain";
 }
 
-const BAND_TEXT: Record<SpineStyle, string> = { criterion: "", uhd: "4K UHD", bluray: "BLU-RAY", dvd: "DVD", plain: "" };
-// For narrow spines (a full shelf on a small phone).
-const BAND_SHORT: Record<SpineStyle, string> = { criterion: "", uhd: "4K", bluray: "BD", dvd: "DVD", plain: "" };
-// Case heights differ a little by format, like a real shelf.
-const HEIGHT: Record<SpineStyle, number> = { criterion: 236, uhd: 226, bluray: 226, dvd: 248, plain: 232 };
+// Every slot is a DVD case tall; shorter cases (Blu-ray, 4K) stand inside it.
+const SLOT_HEIGHT = 248;
 
 // Average colour of the cover, sampled from a tiny canvas (posters are on this
 // site, so the canvas is never tainted). Falls back to a dark neutral.
@@ -82,21 +83,13 @@ export function isLight(rgb: string) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150;
 }
 
-function Spine({ book, open, onToggle, buttonRef }: { book: ShelfBook; open: boolean; onToggle: () => void; buttonRef: (node: HTMLButtonElement | null) => void }) {
-  const colour = useCoverColour(book.coverSrc) || "#2a2a30";
+function Spine({ book, design, open, onToggle, buttonRef }: { book: ShelfBook; design: SpineDesign; open: boolean; onToggle: () => void; buttonRef: (node: HTMLButtonElement | null) => void }) {
   const style = spineStyleFor(book.format, book.label);
   return (
-    <li className={`shelf-book spine-${style}${open ? " open" : ""}`} style={{ "--spine": colour, "--book-h": `${HEIGHT[style]}px` } as CSSProperties}>
+    <li className={`shelf-book spine-${style}${open ? " open" : ""}`} style={{ "--book-h": `${SLOT_HEIGHT}px` } as CSSProperties}>
       <button ref={buttonRef} type="button" className="shelf-book-button" onClick={onToggle} aria-expanded={open}>
         <span className="sr-only">{book.title}{book.year ? ` (${book.year})` : ""}. {open ? "Put back" : "Take off the shelf"}</span>
-        <span className={`book-spine${isLight(colour) ? " light" : ""}`} aria-hidden="true">
-          {style === "criterion" && <span className="spine-criterion-mark">C</span>}
-          {BAND_TEXT[style] && <span className="spine-band"><span className="band-long">{BAND_TEXT[style]}</span><span className="band-short">{BAND_SHORT[style]}</span></span>}
-          <span className="spine-rule" />
-          <span className="spine-title">{book.title}</span>
-          <span className="spine-rule" />
-          {book.year && <span className="spine-year">{book.year}</span>}
-        </span>
+        <MovieSpine className="book-spine" design={design} film={{ ...book, id: book.key }} />
       </button>
     </li>
   );
@@ -110,8 +103,10 @@ export function DisplayShelf({
   onBrowse,
   renderCover,
   bookends = DEFAULT_BOOKENDS,
+  design = DEFAULT_SPINE_DESIGN,
 }: {
   books: ShelfBook[];
+  design?: SpineDesign;
   bookends?: BookendSettings;
   onOpenFilm: (key: string) => void;
   onRemove: (key: string) => void;
@@ -167,6 +162,7 @@ export function DisplayShelf({
             <Spine
               key={book.key}
               book={book}
+              design={design}
               open={book.key === openKey}
               onToggle={() => setOpenKey((current) => (current === book.key ? null : book.key))}
               buttonRef={(node) => { if (node) buttons.current.set(book.key, node); else buttons.current.delete(book.key); }}

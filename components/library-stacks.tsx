@@ -2,7 +2,8 @@
 
 import { Film, PencilLine, X } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { isLight, spineStyleFor, useCoverColour, type ShelfBook } from "./display-shelf";
+import { spineStyleFor, type ShelfBook } from "./display-shelf";
+import { caseInfo, DEFAULT_SPINE_DESIGN, MovieSpine, type SpineDesign } from "./movie-spine";
 
 // The whole collection as library shelving: every edition spine out, in the
 // chosen order, with divider cards where the group changes (A, B, C… or a
@@ -11,27 +12,23 @@ import { isLight, spineStyleFor, useCoverColour, type ShelfBook } from "./displa
 export type StackBook = ShelfBook & { id: string; group?: string };
 
 const FORMAT_NAME: Record<ReturnType<typeof spineStyleFor>, string> = { criterion: "Criterion", uhd: "4K UHD", bluray: "Blu-ray", dvd: "DVD", plain: "" };
-const BAND: Record<ReturnType<typeof spineStyleFor>, string> = { criterion: "", uhd: "4K", bluray: "BD", dvd: "DVD", plain: "" };
 
-function StackSpine({ book, selected, onSelect }: { book: StackBook; selected: boolean; onSelect: () => void }) {
-  const colour = useCoverColour(book.coverSrc) || "#2b2622";
+function StackSpine({ book, design, selected, onSelect }: { book: StackBook; design: SpineDesign; selected: boolean; onSelect: () => void }) {
   const style = spineStyleFor(book.format, book.label);
+  const info = caseInfo(book);
   return (
-    <li className={`stacks-spine spine-${style}${selected ? " selected" : ""}`} style={{ "--spine": colour } as CSSProperties}>
+    <li className={`stacks-spine ms-on spine-${style}${selected ? " selected" : ""}`} style={{ "--wk": info.thickness } as CSSProperties}>
       <button type="button" onClick={onSelect} aria-pressed={selected}>
-        <span className="sr-only">{book.title}{book.year ? ` (${book.year})` : ""}{FORMAT_NAME[style] ? `, ${FORMAT_NAME[style]}` : ""}</span>
-        <span className={`stacks-case${style === "criterion" || isLight(colour) ? " light" : ""}`} aria-hidden="true">
-          {style === "criterion" ? <span className="stacks-c">C</span> : BAND[style] && <span className="stacks-band">{BAND[style]}</span>}
-          <span className="stacks-title">{book.title}</span>
-          {book.year && <span className="stacks-year">{String(book.year).slice(2)}</span>}
-        </span>
+        <span className="sr-only">{book.title}{book.year ? ` (${book.year})` : ""}{FORMAT_NAME[style] ? `, ${FORMAT_NAME[style]}` : ""}{info.shell === "steel" ? ", Steelbook" : ""}{info.boxSet ? ", box set" : ""}</span>
+        <MovieSpine design={design} film={book} />
       </button>
     </li>
   );
 }
 
-export function LibraryStacks({ books, onOpenFilm, onEdit, renderCover }: {
+export function LibraryStacks({ books, onOpenFilm, onEdit, renderCover, design = DEFAULT_SPINE_DESIGN }: {
   books: StackBook[];
+  design?: SpineDesign;
   onOpenFilm: (key: string) => void;
   onEdit?: (id: string) => void;
   renderCover: (book: StackBook) => ReactNode;
@@ -53,7 +50,7 @@ export function LibraryStacks({ books, onOpenFilm, onEdit, renderCover }: {
       shelfItems.push(<li key={`group-${book.group}`} className={`stacks-divider${book.group.length <= 2 ? " short" : ""}`}><span>{book.group}</span></li>);
       lastGroup = book.group;
     }
-    shelfItems.push(<StackSpine key={book.id} book={book} selected={book.id === selectedId} onSelect={() => setSelectedId((current) => (current === book.id ? null : book.id))} />);
+    shelfItems.push(<StackSpine key={book.id} book={book} design={design} selected={book.id === selectedId} onSelect={() => setSelectedId((current) => (current === book.id ? null : book.id))} />);
   }
 
   return (

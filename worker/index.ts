@@ -1,8 +1,9 @@
 /** Cloudflare Worker entry point. Static files are served from the assets
- * binding (with headers from public/_headers); everything else is rendered by
- * vinext. Shelf keeps all personal data in the visitor's browser, so the
- * Worker needs no other bindings. */
+ * binding (with headers from public/_headers); /api/logo serves film logos
+ * (see logo.ts); everything else is rendered by vinext. Shelf keeps all
+ * personal data in the visitor's browser. */
 import handler from "vinext/server/app-router-entry";
+import { handleLogo } from "./logo";
 
 // Sent with every rendered page. Kept to rules that cannot break the app:
 // no framing by other sites, no MIME sniffing, no referrer sent to other sites.
@@ -18,7 +19,10 @@ type Context = Parameters<typeof handler.fetch>[2];
 
 const worker = {
   async fetch(request: Request, env?: Env, context?: Context) {
-    const response = await handler.fetch(request, env, context);
+    const isLogo = new URL(request.url).pathname === "/api/logo" && request.method === "GET";
+    const response = isLogo
+      ? await handleLogo(request, env as { TMDB_API_KEY?: string } | undefined, (promise) => (context as { waitUntil?: (p: Promise<unknown>) => void } | undefined)?.waitUntil?.(promise))
+      : await handler.fetch(request, env, context);
     // Redirects and "not modified" replies pass through untouched.
     if (response.status === 101 || response.status === 304) return response;
     const headers = new Headers(response.headers);
