@@ -2090,3 +2090,85 @@ body { overflow-x: clip; }
 [data-shelf-theme="neon"] .den-stats li { border-color: rgba(155, 123, 255, .45); }
 .den-theme-swatch.neon { background: conic-gradient(#ff2bd6, #7b5cff, #00d4ff, #7b5cff, #ff2bd6); box-shadow: inset 0 0 0 5px #0f0d18, 0 0 8px rgba(155, 123, 255, .7); }
 @media (prefers-reduced-motion: reduce) { [data-shelf-theme="neon"] .den-page .shelf-unit, [data-shelf-theme="neon"] .den-page .shelf-unit::after { animation: none; } }
+
+/* ==== Drifting Home wall and the collection's shelves view (v12.18) ==== */
+
+/* The Home backdrop drifts slowly up through your posters. The wall is drawn
+   twice, so moving it up by half loops without a seam. */
+.wall-grid { animation: wall-drift calc(var(--wall-rows, 4) * 14s) linear infinite; will-change: transform; }
+@keyframes wall-drift { from { transform: rotate(-4deg) scale(1.18) translateY(0); } to { transform: rotate(-4deg) scale(1.18) translateY(calc(-50% - 1.5px)); } }
+@media (prefers-reduced-motion: reduce) { .wall-grid { animation: none; } }
+
+/* Shelves view: library shelving, every edition spine out. Each wrapped line
+   is exactly one shelf high, so a repeating gradient draws a plank under
+   every line however many lines there are. */
+.stacks { --row: 176px; --plank: 16px; display: grid; gap: 14px; }
+.stacks-case-frame { position: relative; padding: 0 12px; border: 10px solid #3b2615; border-top-width: 0; border-bottom-width: 0; border-radius: 4px 4px 0 0;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0) 6%, rgba(0, 0, 0, 0) 94%, rgba(0, 0, 0, .5)), #17110c;
+  box-shadow: 0 0 0 1px rgba(201, 162, 74, .18), 0 30px 50px -30px rgba(0, 0, 0, .9); }
+.stacks-cornice { display: block; height: 14px; margin: 0 -22px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #6e4a2b 0%, #4a2f19 60%, #3b2615 100%); box-shadow: inset 0 1px 0 rgba(255, 220, 170, .25), 0 6px 10px rgba(0, 0, 0, .5); }
+.stacks-run { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 2px; margin: 0 -12px; padding: 0 12px; list-style: none;
+  background: repeating-linear-gradient(180deg,
+    transparent 0 calc(var(--row) - 30px), rgba(0, 0, 0, .35) var(--row),
+    #a07446 var(--row), #7a5433 calc(var(--row) + 3px), #5e3e22 calc(var(--row) + 9px), #3d2613 calc(var(--row) + var(--plank))); }
+.stacks-spine, .stacks-divider { flex: 0 0 auto; height: calc(var(--row) + var(--plank)); padding-bottom: var(--plank); display: flex; align-items: flex-end; }
+.stacks-spine { --w: 30px; width: var(--w); }
+.stacks-spine.spine-dvd { --w: 34px; }
+.stacks-spine.spine-criterion { --w: 32px; }
+.stacks-spine button { display: block; width: 100%; height: 86%; padding: 0; border: 0; background: none; cursor: pointer; transition: transform .25s cubic-bezier(.2, .75, .25, 1); }
+.stacks-spine.spine-dvd button { height: 93%; }
+.stacks-spine.spine-uhd button, .stacks-spine.spine-bluray button { height: 82%; }
+.stacks-spine button:hover { transform: translateY(-6px); }
+.stacks-spine.selected button { transform: translateY(-16px); }
+.stacks-spine button:focus-visible { outline: 2px solid var(--brass, #c9a24a); outline-offset: 2px; border-radius: 2px; }
+.stacks-case { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; padding: 8px 0 6px; overflow: hidden; border-radius: 2px 2px 1px 1px; color: #f7f2ea;
+  background: linear-gradient(90deg, rgba(0, 0, 0, .42) 0%, rgba(255, 255, 255, .15) 16%, rgba(255, 255, 255, 0) 40%, rgba(0, 0, 0, .16) 80%, rgba(0, 0, 0, .5) 100%), var(--spine);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25); }
+.stacks-case.light { color: #17130f; }
+.spine-criterion .stacks-case { background: linear-gradient(90deg, rgba(0, 0, 0, .22), rgba(255, 255, 255, .14) 18%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .28)), #ece8df; }
+.stacks-band { flex: 0 0 auto; width: 100%; padding: 3px 0; background: #1f5fd1; color: #fff; font: 800 .5rem/1 var(--sans); letter-spacing: .02em; text-align: center; }
+.spine-uhd .stacks-band { background: #111; }
+.spine-dvd .stacks-band { background: #0d0d0d; }
+.stacks-c { flex: 0 0 auto; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #111; color: #fff; font: 700 .62rem/1 var(--display); }
+.stacks-title { flex: 1 1 auto; min-height: 0; overflow: hidden; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; text-overflow: ellipsis; font: 600 .7rem/1 var(--sans); letter-spacing: .01em; }
+.stacks-year { flex: 0 0 auto; font: 600 .5rem/1 var(--sans); opacity: .8; }
+/* Library divider cards where a group starts. */
+.stacks-divider { width: 30px; margin: 0 4px; }
+.stacks-divider span { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 97%; padding: 10px 0; overflow: hidden; border-radius: 3px 3px 0 0; background: linear-gradient(90deg, #d9cba9, #f1e7cf 40%, #d9cba9); color: #2a1d0e; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; text-overflow: ellipsis; font: 700 .66rem/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; box-shadow: 0 0 0 1px rgba(60, 40, 15, .35), 3px 0 6px rgba(0, 0, 0, .45); }
+.stacks-divider.short span { justify-content: flex-end; writing-mode: horizontal-tb; transform: none; flex-direction: column; padding: 10px 0; font: 800 1.05rem/1 var(--display); letter-spacing: 0; }
+/* The pulled-out edition */
+.stacks-detail { position: sticky; bottom: 12px; z-index: 5; }
+.stacks-detail-card { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 44px 12px 12px; border: 1px solid rgba(201, 162, 74, .3); border-radius: 14px; background: rgba(24, 18, 13, .92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #f3e7cf; box-shadow: 0 18px 40px rgba(0, 0, 0, .6); animation: stacks-pull .35s cubic-bezier(.2, .75, .25, 1) both; }
+@keyframes stacks-pull { from { opacity: 0; transform: translateY(12px); } }
+.stacks-detail-cover .cover-art { width: 84px; aspect-ratio: 2 / 3; border-radius: 4px; overflow: hidden; }
+.stacks-detail-cover .cover-art img { width: 100%; height: 100%; object-fit: cover; }
+.stacks-detail-text strong { display: block; font: 700 1.05rem/1.2 var(--display); }
+.stacks-detail-text p { margin: 3px 0 0; color: #cbb994; font-size: .8rem; }
+.stacks-detail-text .stacks-detail-edition { color: #e0c27a; }
+.stacks-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.stacks-detail-actions button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid rgba(201, 162, 74, .45); border-radius: 999px; background: transparent; color: #f3e7cf; font: 600 .78rem/1 var(--sans); cursor: pointer; }
+.stacks-detail-actions button:first-child { background: #c9a24a; border-color: #c9a24a; color: #1f140b; }
+.stacks-detail-actions svg { width: 15px; height: 15px; }
+.stacks-detail-close { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: #f3e7cf; cursor: pointer; }
+.stacks-detail-close svg { width: 16px; height: 16px; }
+.stacks-detail button:focus-visible { outline: 2px solid #c9a24a; outline-offset: 2px; }
+.stacks-hint { margin: 0; color: var(--muted-foreground, #a1a1aa); font-size: .82rem; text-align: center; }
+@media (max-width: 700px) {
+  .stacks { --row: 150px; --plank: 13px; }
+  .stacks-case-frame { padding: 0 8px; border-width: 0 6px; }
+  .stacks-cornice { margin: 0 -14px; }
+  .stacks-run { margin: 0 -8px; padding: 0 8px; }
+  .stacks-spine { --w: 26px; } .stacks-spine.spine-dvd { --w: 29px; } .stacks-spine.spine-criterion { --w: 27px; }
+  .stacks-title { font-size: .62rem; }
+  .stacks-divider { width: 26px; margin: 0 3px; }
+  .stacks-detail { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .stacks-detail-card { grid-template-columns: 64px minmax(0, 1fr); }
+  .stacks-detail-cover .cover-art { width: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .stacks-spine button, .stacks-detail-card { transition: none; animation: none; } }
+/* Phones get the view buttons too, so the shelves view is reachable. */
+@media (max-width: 1100px) { .view-switch { display: flex; flex: 0 0 auto; } }
+.stacks-detail { position: static; }
+.stacks-detail:has(.stacks-detail-card) { position: sticky; }
+.stacks-divider:not(.short) span { letter-spacing: .06em; }
+@media (max-width: 700px) { .stacks-divider:not(.short) span { font-size: .54rem; letter-spacing: .04em; } }

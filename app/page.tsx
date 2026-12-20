@@ -12,6 +12,7 @@ import {
   ArrowRight,
   ChevronLeft,
   Home as HomeIcon,
+  Library as LibraryIcon,
   LibraryBig,
   List as ListIcon,
   Pencil,
@@ -20,7 +21,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { FormEvent, createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -49,11 +50,12 @@ import { valueCollection } from "@/lib/collection-value";
 import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
 import { BOOKEND_DESIGNS, BookendArt, bookendSettingsFrom, DEFAULT_BOOKENDS, ENGRAVING_LIMIT, type BookendSettings } from "../components/bookends";
-import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
+import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, spineStyleFor, type ShelfBook } from "../components/display-shelf";
+import { LibraryStacks, type StackBook } from "../components/library-stacks";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
-type ViewMode = "grid" | "list";
+type ViewMode = "grid" | "list" | "shelves";
 type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
@@ -71,7 +73,9 @@ function parseRoute(hash: string): AppRoute {
   return match[1] === "film" ? { kind: "film", key: value } : { kind: "person", slug: value };
 }
 type RatingMap = Record<string, number>;
-const HERO_WALL_SIZE = 12;
+// The Home backdrop drifts through up to this many of your posters.
+const HERO_WALL_MAX = 48;
+const HERO_WALL_MIN = 24;
 
 
 type DraftItem = {
@@ -109,6 +113,21 @@ type CatalogueRecord =
 // on every keystroke (the library has over 10,000 films).
 type SearchEntry = { record: CatalogueRecord; title: string; haystack: string };
 const titleCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+// Shelf groups for the collection's shelves view.
+const FORMAT_ORDER = ["Criterion", "4K UHD", "Blu-ray", "DVD", "Other formats"];
+function formatGroup(item: { format?: string; label?: string }) {
+  const style = spineStyleFor(item.format, item.label);
+  return style === "criterion" ? "Criterion" : style === "uhd" ? "4K UHD" : style === "bluray" ? "Blu-ray" : style === "dvd" ? "DVD" : "Other formats";
+}
+const monthFormat = new Intl.DateTimeFormat("en-AU", { month: "long", year: "numeric" });
+function stackGroup(item: DiscItem, sort: string): string | undefined {
+  if (sort === "az") { const first = item.title.trim().charAt(0).toUpperCase(); return /[A-Z]/.test(first) ? first : "#"; }
+  if (sort === "year-old" || sort === "year-new") return item.year ? `${Math.floor(item.year / 10) * 10}s` : "Year unknown";
+  if (sort === "director") return item.director || "Director unknown";
+  if (sort === "format") return formatGroup(item);
+  if (sort === "added") return item.addedAt ? monthFormat.format(item.addedAt) : undefined;
+  return undefined;
+}
 const LIBRARY_SEARCH: SearchEntry[] = FILM_LIBRARY.map((film) => ({
   record: { kind: "library", key: filmKey(film.title, film.year), film },
   title: normaliseTitle(film.title),
@@ -145,7 +164,7 @@ type ShelfTheme = (typeof SHELF_THEMES)[number][0];
 const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(([id]) => id === value);
 const BOOKENDS_KEY = "disc-archive:bookends:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.17";
+const APP_VERSION = "12.18";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -651,7 +670,7 @@ export default function Home() {
       else if (isShelfTheme(storedTheme)) setShelfTheme(storedTheme);
       try { setBookends(bookendSettingsFrom(JSON.parse(localStorage.getItem(BOOKENDS_KEY) || "null"))); } catch { /* Keep the default bookends. */ }
       const storedView = localStorage.getItem(VIEW_KEY);
-      if (storedView === "list" || storedView === "grid") setView(storedView);
+      if (storedView === "list" || storedView === "grid" || storedView === "shelves") setView(storedView);
       const storedRatings: unknown = JSON.parse(localStorage.getItem(RATINGS_KEY) || "{}");
       if (storedRatings && typeof storedRatings === "object" && !Array.isArray(storedRatings)) {
         const isHalfStar = (entry: [string, unknown]): entry is [string, number] => {
@@ -785,6 +804,8 @@ export default function Home() {
         if (sort === "year-old") return (aItem.year || 0) - (bItem.year || 0);
         if (sort === "price") return (bItem.price || 0) - (aItem.price || 0);
         if (sort === "value") return (bItem.value || bItem.price || 0) - (aItem.value || aItem.price || 0);
+        if (sort === "director") return titleCollator.compare(aItem.director || "\uffff", bItem.director || "\uffff") || (aItem.year || 0) - (bItem.year || 0) || titleCollator.compare(aItem.title, bItem.title);
+        if (sort === "format") return FORMAT_ORDER.indexOf(formatGroup(aItem)) - FORMAT_ORDER.indexOf(formatGroup(bItem)) || titleCollator.compare(aItem.title, bItem.title);
         return (bItem.addedAt || 0) - (aItem.addedAt || 0);
       });
     }
@@ -875,7 +896,7 @@ export default function Home() {
     const seen = new Set<string>();
     const wall: { key: string; title: string; year?: number; artworkUrl: string }[] = [];
     const add = (key: string, title: string, year: number | undefined, artworkUrl?: string) => {
-      if (!artworkUrl || seen.has(key) || wall.length >= HERO_WALL_SIZE) return;
+      if (!artworkUrl || seen.has(key) || wall.length >= HERO_WALL_MAX) return;
       seen.add(key);
       wall.push({ key, title, year, artworkUrl });
     };
@@ -886,12 +907,14 @@ export default function Home() {
     });
     // A new or small collection still gets a full wall, from the film library.
     const withArt = FILM_LIBRARY.filter((film) => film.artworkUrl);
-    const step = Math.max(1, Math.floor(withArt.length / (HERO_WALL_SIZE * 2)));
-    for (let index = 0; index < withArt.length && wall.length < HERO_WALL_SIZE; index += step) {
+    // Topped up to whole rows of six so the drifting wall loops cleanly.
+    const target = Math.max(HERO_WALL_MIN, Math.ceil(wall.length / 6) * 6);
+    const step = Math.max(1, Math.floor(withArt.length / (HERO_WALL_MIN * 2)));
+    for (let index = 0; index < withArt.length && wall.length < target; index += step) {
       const film = withArt[index];
       add(filmKey(film.title, film.year), film.title, film.year || undefined, film.artworkUrl);
     }
-    return wall;
+    return wall.slice(0, Math.floor(wall.length / 6) * 6 || wall.length);
   }, [shelfFilms, ownedItems, libraryArtworkByFilm]);
   const ratedValues = Object.values(ratings);
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
@@ -921,6 +944,16 @@ export default function Home() {
 
   const pageCount = tab === "library" ? Math.max(1, Math.ceil(records.length / PAGE_SIZE)) : 1;
   const visibleRecords = tab === "library" ? records.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : records;
+  // Shelves are for the collection only; elsewhere that choice shows the grid.
+  const shownView: ViewMode = view === "shelves" && tab !== "owned" ? "grid" : view;
+  const stackBooks = useMemo<StackBook[]>(() => shownView !== "shelves" ? [] : visibleRecords.flatMap((record) => {
+    if (record.kind !== "item") return [];
+    const item = record.item;
+    const key = filmKey(item.title, item.year);
+    return [{ id: item.id, key, title: item.title, year: item.year, director: item.director, format: item.format, label: item.label, edition: item.edition,
+      coverSrc: resolveArtwork(posterChoices, item.title, item.year, item.artworkUrl || libraryArtworkByFilm.get(key), item.cover),
+      group: query.trim() ? undefined : stackGroup(item, sort) }];
+  }), [shownView, visibleRecords, posterChoices, libraryArtworkByFilm, sort, query]);
   const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All");
 
   function clearFilters() {
@@ -1145,7 +1178,7 @@ export default function Home() {
   const sortOptions = tab === "library"
     ? [["az", "Title A–Z"], ["year-new", "Year: newest"], ["year-old", "Year: oldest"]]
     : tab === "owned"
-      ? [["added", "Recently added"], ["az", "Title A–Z"], ["price", "Price paid: high to low"], ["value", "Worth: high to low"]]
+      ? [["added", "Recently added"], ["az", "Title A–Z"], ["director", "Director"], ["year-old", "Year: oldest"], ["year-new", "Year: newest"], ["format", "Format"], ["price", "Price paid: high to low"], ["value", "Worth: high to low"]]
       : [["added", "Recently added"], ["az", "Title A–Z"]];
 
   return (
@@ -1285,10 +1318,12 @@ export default function Home() {
         {tab === "home" ? (
           <div className="profile-page wall-home">
             <section className="wall-hero" aria-labelledby="wall-title">
-              <div className="wall-grid">{heroWall.map((film) => <button type="button" key={film.key} className="wall-poster" onClick={() => openFilm(film.key)} tabIndex={-1}><span className="sr-only">Open {film.title}</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>)}</div>
+              <div className="wall-grid" style={{ "--wall-rows": Math.ceil(heroWall.length / 6) } as CSSProperties}>
+                {[0, 1].map((copy) => heroWall.map((film) => <button type="button" key={`${copy}-${film.key}`} className="wall-poster" onClick={() => openFilm(film.key)} tabIndex={-1} aria-hidden={copy === 1 || undefined}><span className="sr-only">Open {film.title}</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>))}
+              </div>
               <div className="wall-fade" aria-hidden="true" />
               <div className="wall-copy">
-                <h1 id="wall-title">Everything you own, wall&nbsp;to&nbsp;wall.</h1>
+                <h1 id="wall-title">Pull one off the&nbsp;shelf.</h1>
                 <p>Tap a poster to open it. Your favourite ten live on your shelf.</p>
                 <div className="profile-stats wall-stats" aria-label="Shelf summary">
                   <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
@@ -1335,8 +1370,9 @@ export default function Home() {
         <section className="search-strip" aria-label="Search and view controls">
           <div className="search-box"><Search aria-hidden="true" /><Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === "library" ? `Search ${FILM_LIBRARY.length.toLocaleString()} films, directors or genres` : `Search your ${tab === "owned" ? "collection" : "wantlist"}`} aria-label="Search catalogue" /></div>
           <div className="view-switch" aria-label="Choose view">
-            <Button type="button" size="icon-sm" variant={view === "grid" ? "default" : "ghost"} onClick={() => setView("grid")} aria-label="Grid view" aria-pressed={view === "grid"}><Grid3X3 /></Button>
-            <Button type="button" size="icon-sm" variant={view === "list" ? "default" : "ghost"} onClick={() => setView("list")} aria-label="List view" aria-pressed={view === "list"}><ListIcon /></Button>
+            <Button type="button" size="icon-sm" variant={shownView === "grid" ? "default" : "ghost"} onClick={() => setView("grid")} aria-label="Grid view" aria-pressed={shownView === "grid"}><Grid3X3 /></Button>
+            <Button type="button" size="icon-sm" variant={shownView === "list" ? "default" : "ghost"} onClick={() => setView("list")} aria-label="List view" aria-pressed={shownView === "list"}><ListIcon /></Button>
+            {tab === "owned" && <Button type="button" size="icon-sm" variant={shownView === "shelves" ? "default" : "ghost"} onClick={() => setView("shelves")} aria-label="Shelves view" aria-pressed={shownView === "shelves"}><LibraryIcon /></Button>}
           </div>
         </section>
 
@@ -1359,20 +1395,21 @@ export default function Home() {
             <PeopleMatches people={peopleHits} onOpenPerson={openPerson} />
 
             {!hydrated && tab !== "library" ? (
-              <div className={view === "grid" ? "cover-grid" : "cover-list"}>{Array.from({ length: 8 }).map((_, index) => <Skeleton key={index} className="catalogue-skeleton" />)}</div>
+              <div className={shownView === "list" ? "cover-list" : "cover-grid"}>{Array.from({ length: 8 }).map((_, index) => <Skeleton key={index} className="catalogue-skeleton" />)}</div>
             ) : !visibleRecords.length && peopleHits.length ? (
               <p className="results-note people-only-note">No film titles match. Open a person above to see their films.</p>
             ) : visibleRecords.length ? (
               <>
-                <div className={view === "grid" ? "cover-grid" : "cover-list"}>
+                {shownView === "shelves" ? <LibraryStacks books={stackBooks} onOpenFilm={openFilm} onEdit={(id) => { const item = items.find((entry) => entry.id === id); if (item) openItemEditor(item); }} renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />} /> :
+                <div className={shownView === "grid" ? "cover-grid" : "cover-list"}>
                   {visibleRecords.map((record) => {
                     const statuses = record.kind === "library" ? statusByFilm.get(record.key) : undefined;
                     const matchedArtworkUrl = record.kind === "item" ? libraryArtworkByFilm.get(filmKey(record.item.title, record.item.year)) : undefined;
                     const key = record.kind === "library" ? record.key : filmKey(record.item.title, record.item.year);
                     const accession: AccessionMark = record.kind === "item" && record.item.status === "owned" ? { kind: "acc", number: record.shelfNumber } : { kind: "cat", number: catalogueNumber(key) };
-                    return <FilmCard key={record.key} record={record} view={view} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={ratings[key] || 0} inTopFour={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleTopFour={() => toggleShelf(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
+                    return <FilmCard key={record.key} record={record} view={shownView} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={ratings[key] || 0} inTopFour={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleTopFour={() => toggleShelf(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
                   })}
-                </div>
+                </div>}
                 {tab === "library" && pageCount > 1 && (
                   <div className="pagination-row"><Pagination><PaginationContent><PaginationItem><PaginationPrevious href="#catalogue" aria-disabled={page === 1} className={page === 1 ? "pointer-events-none opacity-40" : ""} onClick={(event) => { event.preventDefault(); setPage((current) => Math.max(1, current - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></PaginationItem><PaginationItem><span className="page-readout">Page {page} of {pageCount}</span></PaginationItem><PaginationItem><PaginationNext href="#catalogue" aria-disabled={page === pageCount} className={page === pageCount ? "pointer-events-none opacity-40" : ""} onClick={(event) => { event.preventDefault(); setPage((current) => Math.min(pageCount, current + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></PaginationItem></PaginationContent></Pagination></div>
                 )}

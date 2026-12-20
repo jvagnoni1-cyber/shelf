@@ -221,3 +221,11 @@ Do not replace posters with person/director images. Future poster matching shoul
 - **The Den** is now regal: oxblood damask wall, mahogany case with gold inlay lines, a crown moulding (`.shelf-unit::before`), gold-edged plank and an italic serif nameplate. Scoped to `[data-shelf-theme="den"]`.
 - **Neon Room** replaces Video Store (id `neon`; a saved `video` is read as `neon`). Dark wall, an animated RGB LED border with a blurred glow behind the case (`.shelf-unit::after`, z-index -1 inside the isolated `.den-shell`), LED strip under the plank. Animation stops with `prefers-reduced-motion`.
 - Checked: tsc, lint, 50 tests, build; axe clean on all four themes at 320/390/1280; no row overflow; choices persist across reloads.
+
+## v12.18 — drifting Home wall, collection shelves view
+
+- **Home wall** now drifts slowly upward through the owner's own posters (shelf films first, then the collection, up to 48; topped up from the film library to whole rows of six, minimum 24). The wall is rendered twice (second copy `aria-hidden`) and animated `translateY(-50%)` over `rows × 14s`; stops with `prefers-reduced-motion`. Headline is now "Pull one off the shelf." (other options were offered to the user).
+- **Shelves view** (`components/library-stacks.tsx`): a third collection view (`ViewMode` "shelves", saved in the existing `disc-archive:view:v1`), only on the Collection tab; on Wantlist/Library it shows the grid. Every edition spine out on library shelving; each wrapped line is exactly `--row + --plank` high so one repeating gradient draws all the planks. Divider cards mark where a group starts: letter (A–Z), decade (Year), director, format (Criterion, 4K UHD, Blu-ray, DVD), month added (Recently added); no dividers for price/worth sorts or while searching (`stackGroup` in `app/page.tsx`). Tapping a spine lifts it and shows a sticky card with the cover, Open film and Edit edition.
+- New collection sorts: Director (then year), Year oldest/newest, Format.
+- The view buttons are now shown on phones too (they were hidden under 700px).
+- `useCoverColour` and `isLight` are exported from `display-shelf.tsx` for the spines.

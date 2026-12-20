@@ -36,7 +36,7 @@ const HEIGHT: Record<SpineStyle, number> = { criterion: 236, uhd: 226, bluray: 2
 // Average colour of the cover, sampled from a tiny canvas (posters are on this
 // site, so the canvas is never tainted). Falls back to a dark neutral.
 const colourCache = new Map<string, string>();
-function useCoverColour(src: string) {
+export function useCoverColour(src: string) {
   // The sampled colour is remembered per image; a cached one is used at once.
   const [sampled, setSampled] = useState<{ src: string; colour: string } | null>(null);
   const colour = colourCache.get(src) ?? (sampled?.src === src ? sampled.colour : "");
@@ -75,7 +75,7 @@ function useCoverColour(src: string) {
   return colour;
 }
 
-function isLight(rgb: string) {
+export function isLight(rgb: string) {
   const match = rgb.match(/\d+/g);
   if (!match) return false;
   const [r, g, b] = match.map(Number);
