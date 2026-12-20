@@ -274,4 +274,4 @@ Do not replace posters with person/director images. Future poster matching shoul
 
 ## v12.24 — new Home copy
 
-- Hero: "Some films are / worth owning." with "Streaming comes and goes. Your collection stays. Catalogue your films, showcase your favourites and find your next addition." Brand subtitle: "LONG LIVE PHYSICAL MEDIA." (still hidden under 700px wide, as before).
+- Hero: "Some films are / worth owning." with "Streaming comes and goes. Your collection stays. Catalogue your films, showcase your favourites and find your next addition." Brand subtitle: "LONG LIVE PHYSICAL MEDIA." (v12.25 shows it on phones too, smaller, with a shadow over the Home wall).

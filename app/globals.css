@@ -1104,7 +1104,7 @@ input:focus-visible {
   .brand-disc { width: 34px; height: 34px; }
   .brand-disc svg { width: 20px; height: 20px; }
   .brand-name { font-size: 1.2rem; letter-spacing: .2em; }
-  .brand-subtitle { display: none; }
+  .brand-subtitle { display: block; margin-top: 4px; font-size: .5rem; letter-spacing: .1em; }
   .catalogue-tabs { display: none; }
 
   .header-actions { gap: 6px; }
@@ -1613,7 +1613,8 @@ input:focus-visible {
 
 /* Home: header floats over the wall. */
 .is-home .site-header { position: absolute; inset: 0 0 auto; background: transparent; border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.is-home .brand-name, .is-home .catalogue-tabs-list { text-shadow: 0 1px 12px rgba(0,0,0,.7); }
+.is-home .brand-name, .is-home .catalogue-tabs-list, .is-home .brand-subtitle { text-shadow: 0 1px 12px rgba(0,0,0,.7); }
+.is-home .brand-subtitle { color: rgba(255, 255, 255, .78); text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 0 10px rgba(0, 0, 0, .7); }
 .is-home .settings-button { background: rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .wall-shell { width: 100%; max-width: none; padding-top: 0; }
 .wall-shell > .settings-panel, .wall-shell > .data-warning { width: min(100% - 40px, 1180px); margin: 96px auto 0; position: relative; z-index: 3; }
