@@ -1,5 +1,5 @@
 // App caches are disposable. Collection data lives in localStorage and is never cleared here.
-const CACHE_NAME = "shelf-app-v12.27";
+const CACHE_NAME = "shelf-app-v12.28";
 const LOGO_CACHE = "shelf-logos-v1";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", (event) => {
@@ -63,7 +63,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   // Immutable build assets, icons and content-named posters belong in the offline asset cache.
-  if (!/\.(js|css|png|jpg|webp|svg|woff2?)$/.test(url.pathname) || url.pathname === "/sw.js") return;
+  if (!/\.(js|css|png|jpg|webp|svg|woff2?|wasm)$/.test(url.pathname) || url.pathname === "/sw.js") return;
   event.respondWith(caches.match(request).then(async (cached) => {
     if (cached) return cached;
     const response = await fetch(request);

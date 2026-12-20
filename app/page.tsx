@@ -19,6 +19,7 @@ import {
   List as ListIcon,
   Pencil,
   Plus,
+  ScanBarcode,
   Search,
   Settings,
   Trash2,
@@ -63,6 +64,8 @@ import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterAr
 import { useCloudAccount } from "../lib/use-cloud-account";
 import type { StateRow } from "../lib/cloud-sync";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
+import { BarcodeScanner, type ScanChoice } from "../components/barcode-scanner";
+import { rememberBarcode } from "../lib/barcode";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
@@ -181,7 +184,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.27";
+const APP_VERSION = "12.28";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -619,6 +622,9 @@ export default function Home() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftItem>(() => blankDraft());
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  // The barcode behind the edition being added, remembered when it is saved.
+  const [scannedCode, setScannedCode] = useState<string | null>(null);
   const [route, setRoute] = useState<AppRoute>({ kind: "tab" });
   useEffect(() => {
     const sync = () => setRoute(parseRoute(window.location.hash));
@@ -1120,7 +1126,38 @@ export default function Home() {
     });
   }
 
+  function openScanner() {
+    setEditorOpen(false);
+    setScanOpen(true);
+  }
+
+  function chooseScanned(choice: ScanChoice<FilmReference>) {
+    const { film, edition } = choice;
+    setScanOpen(false);
+    setEditingId(null);
+    setScannedCode(choice.code);
+    setDraft({
+      ...blankDraft(choice.status),
+      title: film?.title ?? edition.title,
+      year: film ? String(film.year) : edition.year ? String(edition.year) : "",
+      director: film?.director ?? "",
+      genre: film?.genre ?? "",
+      format: FORMATS.includes(edition.format) ? edition.format : "Blu-ray",
+      packaging: PACKAGINGS.includes(edition.packaging) ? edition.packaging : "Standard",
+      edition: edition.edition,
+      label: edition.label,
+    });
+    setEditorOpen(true);
+  }
+
+  function scannedAlready(film: FilmReference, format: string) {
+    const key = filmKey(film.title, film.year);
+    const same = items.filter((item) => item.format === format && filmKey(item.title, item.year) === key);
+    return same.some((item) => item.status === "owned") ? "owned" as const : same.length ? "wanted" as const : undefined;
+  }
+
   function openBlankEditor() {
+    setScannedCode(null);
     setEditingId(null);
     setDraft(blankDraft(tab === "wanted" ? "wanted" : "owned"));
     setEditorOpen(true);
@@ -1133,11 +1170,13 @@ export default function Home() {
       return;
     }
     setEditingId(null);
+    setScannedCode(null);
     setDraft({ ...blankDraft(status), title: film.title, year: String(film.year), director: film.director, genre: film.genre, artworkUrl: "" });
     setEditorOpen(true);
   }
 
   function openItemEditor(item: DiscItem) {
+    setScannedCode(null);
     setEditingId(item.id);
     setDraft({
       status: item.status,
@@ -1201,6 +1240,9 @@ export default function Home() {
       addedAt: existing?.addedAt || Date.now(),
     };
     setItems((current) => existing ? current.map((entry) => entry.id === existing.id ? item : entry) : [item, ...current]);
+    // What the person saved for a scanned barcode is what it means from now on.
+    if (scannedCode && !existing) void rememberBarcode(scannedCode, { title: item.title, year: item.year, format: item.format, packaging: item.packaging, edition: item.edition, label: item.label }, Boolean(me));
+    setScannedCode(null);
     setEditorOpen(false);
   }
 
@@ -1344,6 +1386,7 @@ export default function Home() {
           <div className="header-actions">
             <Button type="button" variant="ghost" className="profile-button" onClick={openProfile} aria-current={route.kind === "profile" || route.kind === "people" ? "page" : undefined}><span className="profile-avatar" aria-hidden="true">{headerInitials || <UserRound />}</span> <span className="profile-button-label">Profile</span></Button>
             <Button type="button" variant="ghost" className="settings-button" onClick={() => (route.kind === "settings" ? leaveRoute() : openSettings())} aria-current={route.kind === "settings" ? "page" : undefined} aria-label="Settings"><Settings /> <span>Settings</span></Button>
+            <Button type="button" variant="ghost" className="settings-button scan-button" onClick={openScanner} aria-label="Scan a barcode"><ScanBarcode /> <span>Scan</span></Button>
             <Button type="button" className="add-title-button" onClick={openBlankEditor}><Plus /> <span>Add title</span></Button>
           </div>
         </div>
@@ -1658,9 +1701,22 @@ export default function Home() {
         <button type="button" className={navTab === "library" ? "active" : ""} aria-current={navTab === "library" ? "page" : undefined} onClick={() => changeTab("library")}><LibraryBig /><span>Library</span></button>
       </nav>
 
+      <BarcodeScanner
+        open={scanOpen}
+        onOpenChange={setScanOpen}
+        films={FILM_LIBRARY}
+        renderCover={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
+        existing={scannedAlready}
+        onChoose={chooseScanned}
+        signedIn={Boolean(me)}
+      />
+
       <Sheet open={editorOpen} onOpenChange={setEditorOpen}>
         <SheetContent className="editor-sheet" side="right">
           <SheetHeader className="editor-header"><SheetTitle>{editingId ? "Edit edition" : "Add an edition"}</SheetTitle><SheetDescription>Record the release you own or want. The library poster is used unless you upload your own image.</SheetDescription></SheetHeader>
+          {!editingId && (scannedCode
+            ? <p className="editor-scanned" role="status"><ScanBarcode aria-hidden="true" /> From barcode {scannedCode}. Check the details, then add it.</p>
+            : <button type="button" className="editor-scan" onClick={openScanner}><ScanBarcode aria-hidden="true" /><span><strong>Scan the barcode</strong><small>Point your camera at the back of the case</small></span></button>)}
           <form className="edition-form" onSubmit={saveItem}>
             <div className="form-section">
               <span className="form-section-label">Shelf</span>

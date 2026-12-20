@@ -49,8 +49,10 @@ offline. Do this first, then the social features one at a time.
   the wantlist, and later an alert when eBay prices drop below it.
 - **Spending over time**: by month and year from purchase dates, inside the
   private Spending section (hidden unless switched on, as since v12.15).
-- **Barcode scanning**: add an edition by scanning the case with the phone
-  camera (needs a barcode-to-edition source; check terms).
+- **Barcode scanning**: shipped in v12.28 (camera or typed number; your
+  scans, then shared scans, then UPCitemdb's free lookup). Later: a bigger
+  lookup source (UPCitemdb paid key, or eBay's catalogue by GTIN) for
+  Australian releases the free database lacks.
 - **Shelf themes**: shipped in v12.16 (The Den, Gallery, Noir, Video Store); v12.17 made the Den regal, replaced Video Store with Neon Room and added custom bookends with an engraved nameplate. More themes and bookend designs can be added (original designs only, no licensed characters).
 - **News & sales**: shipped in v12.26 (blu-ray.com, Eureka, Vinegar Syndrome and Via Vision stores). Later: alerts for wantlist titles on sale, more stores (Umbrella, Arrow) if they publish feeds.
 - **Spine designs**: shipped in v12.22 (Cinematic, Filmstrip, Original, Archive). Later: per-edition spine photos, more designs.

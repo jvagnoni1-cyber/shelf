@@ -290,3 +290,12 @@ Do not replace posters with person/director images. Future poster matching shoul
 
 - Home's News & sales section (`NewsTeaser`) now sits after "Today's picks", at the end of Home.
 - The section always shows its heading and "All news" button; before news arrives it says "Gathering the latest news…", and if loading fails, "News could not be loaded just now."
+
+## v12.28 — barcode scanning
+
+- **Scan** button in the header (icon only on phones) and a "Scan the barcode" button at the top of Add an edition. The scanner opens the back camera; Android Chrome reads EAN/UPC with its own `BarcodeDetector`, other browsers use the bundled zxing-wasm reader (`public/zxing/zxing_reader-3.1.9.wasm`, loaded only when needed, never from a CDN). A code must be read twice in a row before it is used. Torch button where the camera has one; "Or type the number" always works (and is the fallback when the camera is denied or missing).
+- `Permissions-Policy` now allows `camera=(self)` (it was `camera=()`, which blocked any camera use).
+- Lookup order (`lib/barcode.ts`): this device's memory (new key `disc-archive:barcodes:v1`) → the shared Supabase table `barcodes` → `/api/barcode` (`worker/barcode.ts`, UPCitemdb free trial: 100 lookups a day per address, results cached at the edge 30 days, misses 7 days; 503 "busy" when the allowance is gone). The product name becomes film, year, format, packaging, edition and label (`lib/barcode-match.ts`), matched to the film library; if unsure the person picks from close titles or searches.
+- The match opens Add an edition pre-filled ("From barcode …"). What the person saves is remembered for that barcode on the device and, when signed in, added to the shared table (first answer wins), so the next scan of that case is instant for everyone.
+- **Owner action:** run `supabase/barcodes.sql` (also appended to `schema.sql`) in the Supabase SQL editor to turn on shared barcodes. Until then the app silently skips that step.
+- Tests: `tests/barcode.test.mjs` (check digits, product names, library matching, Worker parsing). Browser check with a fake camera feeding a generated EAN-13: read and matched in ~1.3 s, editor pre-filled, remembered on rescan with no lookup, duplicate warning, unknown → search → pick, busy, bad number, camera denied, camera stops on close; axe clean at 390 and 1280.
