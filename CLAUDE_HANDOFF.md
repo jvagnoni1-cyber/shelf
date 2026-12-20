@@ -299,3 +299,8 @@ Do not replace posters with person/director images. Future poster matching shoul
 - The match opens Add an edition pre-filled ("From barcode …"). What the person saves is remembered for that barcode on the device and, when signed in, added to the shared table (first answer wins), so the next scan of that case is instant for everyone.
 - **Owner action:** run `supabase/barcodes.sql` (also appended to `schema.sql`) in the Supabase SQL editor to turn on shared barcodes. Until then the app silently skips that step.
 - Tests: `tests/barcode.test.mjs` (check digits, product names, library matching, Worker parsing). Browser check with a fake camera feeding a generated EAN-13: read and matched in ~1.3 s, editor pre-filled, remembered on rescan with no lookup, duplicate warning, unknown → search → pick, busy, bad number, camera denied, camera stops on close; axe clean at 390 and 1280.
+
+## v12.29 — clearer update failure
+
+- The owner's installed app was stuck on 12.25 after the workers.dev subdomain changed: the old address no longer answers, and Update said "You're offline" for any failure. Update now says Shelf couldn't reach its website (and to open the new link) when the device is online, and keeps the offline message only when it really is offline.
+- Note: localStorage and IndexedDB belong to an address. An app installed from the old address keeps its data there; to carry it over, sign in (sync) or use Settings → Download backup in the old app, then Restore backup in the new one.

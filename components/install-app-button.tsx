@@ -101,7 +101,11 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
       // Reload also fetches the latest page when only the catalogue or app code changed.
       window.location.reload();
     } catch {
-      setUpdateMessage("You’re offline. Your saved collection is still here; try updating when connected.");
+      // Offline, or online but this address does not answer (for example
+      // after the site moved to a new address).
+      setUpdateMessage(navigator.onLine
+        ? "Shelf couldn’t reach its website from here. If Shelf has moved to a new address, open the new link in your browser and install it from there. Your saved collection is still here."
+        : "You’re offline. Your saved collection is still here; try updating when connected.");
       setChecking(false);
     }
   }
