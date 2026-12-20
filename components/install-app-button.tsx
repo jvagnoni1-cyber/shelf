@@ -6,11 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { detectInstallPlatform, isEdge, type InstallPlatform } from "@/lib/install-guide";
-
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
+import { clearInstallPrompt, getInstallPrompt, getRegistration, startPwa, subscribePwa, wasInstalled, type InstallPromptEvent } from "@/lib/pwa";
 
 function appIsInstalled() {
   if (typeof window === "undefined") return false;
@@ -19,7 +15,7 @@ function appIsInstalled() {
 }
 
 export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [platform, setPlatform] = useState<InstallPlatform>("unsupported");
@@ -35,36 +31,37 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
     setPlatform(detectInstallPlatform(window.navigator.userAgent, window.navigator.maxTouchPoints));
     setEdge(isEdge(window.navigator.userAgent));
 
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((reg) => {
-        setRegistration(reg);
-        setUpdateReady(Boolean(reg.waiting));
-        reg.addEventListener("updatefound", () => {
-          const worker = reg.installing;
-          worker?.addEventListener("statechange", () => {
-            if (worker.state === "installed" && navigator.serviceWorker.controller) setUpdateReady(true);
-          });
+    startPwa();
+    const sync = () => {
+      setInstallPrompt(getInstallPrompt());
+      if (wasInstalled()) {
+        setInstalled(true);
+        setHelpOpen(false);
+      }
+    };
+    sync();
+    const unsubscribe = subscribePwa(sync);
+
+    let cancelled = false;
+    getRegistration().then((reg) => {
+      if (cancelled) return;
+      if (!reg) {
+        if ("serviceWorker" in navigator) setUpdateMessage("Update checks are unavailable while offline.");
+        return;
+      }
+      setRegistration(reg);
+      setUpdateReady(Boolean(reg.waiting));
+      reg.addEventListener("updatefound", () => {
+        const worker = reg.installing;
+        worker?.addEventListener("statechange", () => {
+          if (worker.state === "installed" && navigator.serviceWorker.controller) setUpdateReady(true);
         });
-        reg.update().catch(() => {});
-      }).catch(() => setUpdateMessage("Update checks are unavailable while offline."));
-      navigator.storage?.persist?.().catch(() => {});
-    }
-
-    const handleInstallPrompt = (event: Event) => {
-      event.preventDefault();
-      setInstallPrompt(event as BeforeInstallPromptEvent);
-    };
-    const handleInstalled = () => {
-      setInstalled(true);
-      setInstallPrompt(null);
-      setHelpOpen(false);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
-    window.addEventListener("appinstalled", handleInstalled);
+      });
+      reg.update().catch(() => {});
+    });
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
-      window.removeEventListener("appinstalled", handleInstalled);
+      cancelled = true;
+      unsubscribe();
     };
   }, []);
 
@@ -75,7 +72,7 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
     }
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
-    setInstallPrompt(null);
+    clearInstallPrompt();
     if (choice.outcome === "accepted") setInstalled(true);
   }
 

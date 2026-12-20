@@ -34,6 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { InstallAppButton } from "@/components/install-app-button";
+import { startPwa } from "@/lib/pwa";
 import { FILM_LIBRARY, type FilmReference } from "./film-library";
 import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
@@ -100,7 +101,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.5";
+const APP_VERSION = "12.6";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -517,6 +518,9 @@ export default function Home() {
   }
   // Film and person pages belong to the library, so its tab stays lit there.
   const navTab: ShelfTab = route.kind === "tab" ? tab : "library";
+
+  // Register the service worker and listen for installability on first load.
+  useEffect(() => { startPwa(); }, []);
 
   useEffect(() => {
     try {

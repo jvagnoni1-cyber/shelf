@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { EARLY_INSTALL_SCRIPT } from "../lib/pwa";
 
 export const metadata: Metadata = {
   title: "Shelf — DVD & Blu-ray Catalogue",
@@ -11,6 +12,8 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "Shelf",
   },
+  // Older iPhones only open a home-screen icon as an app with this tag.
+  other: { "apple-mobile-web-app-capable": "yes" },
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
@@ -32,6 +35,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: EARLY_INSTALL_SCRIPT }} />
+      </head>
       <body className="antialiased">{children}</body>
     </html>
   );
