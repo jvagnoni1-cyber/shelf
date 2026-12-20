@@ -44,8 +44,8 @@ import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
 import { Accession } from "../components/detail-shared";
-import { catalogueNumber, loadCredits, posterVariants } from "../lib/people";
-import { useCredits } from "../lib/use-credits";
+import { catalogueNumber, posterVariants } from "../lib/people";
+import { useFilmCredits } from "../lib/use-credits";
 import { DisplayShelf, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
@@ -105,12 +105,13 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.7";
+const APP_VERSION = "12.8";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
 const PACKAGINGS = ["All", "Standard", "Steelbook", "Digibook", "Slipcover", "Collector's Edition", "Limited Edition"];
 
+const wholeMoney = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("en-AU", {
   style: "currency",
   currency: "AUD",
@@ -422,8 +423,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
 // Cover for one edition, chosen from the film's bundled posters. "Film's
 // poster" follows whatever the film page is set to.
 function EditionCoverPicker({ filmId, value, disabled, onChange }: { filmId: string; value: string; disabled: boolean; onChange: (cover: string) => void }) {
-  useCredits();
-  useEffect(() => { void loadCredits(); }, []);
+  useFilmCredits(filmId);
   const choices = [LIBRARY_ARTWORK.get(filmId), ...posterVariants(filmId)].filter((path, index, list): path is string => Boolean(path && LOCAL_POSTER.test(path)) && list.indexOf(path) === index);
   if (!choices.length) return null;
   return (
@@ -754,6 +754,9 @@ export default function Home() {
   }, [shelfFilms, ownedItems, libraryArtworkByFilm]);
   const ratedValues = Object.values(ratings);
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
+  // Average price paid, over owned editions that have a price recorded.
+  const pricedItems = ownedItems.filter((item) => typeof item.price === "number" && item.price > 0);
+  const averagePaid = pricedItems.length ? pricedItems.reduce((sum, item) => sum + (item.price ?? 0), 0) / pricedItems.length : 0;
 
   const pageCount = tab === "library" ? Math.max(1, Math.ceil(records.length / PAGE_SIZE)) : 1;
   const visibleRecords = tab === "library" ? records.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : records;
@@ -1073,8 +1076,8 @@ export default function Home() {
                 <div className="profile-stats wall-stats" aria-label="Shelf summary">
                   <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
                   <div><strong>{wantedItems.length}</strong><span>Wanted</span></div>
-                  <div><strong>{ratedValues.length}</strong><span>Rated</span></div>
-                  <div><strong>{personalAverage ? personalAverage.toFixed(1) : "—"}</strong><span>Average</span></div>
+                  <div title={`${ratedValues.length} rated`}><strong>{personalAverage ? `★${personalAverage.toFixed(1)}` : "—"}</strong><span>Avg rating</span></div>
+                  <div title={`${pricedItems.length} with a price`}><strong>{averagePaid ? wholeMoney.format(averagePaid) : "—"}</strong><span>Avg paid</span></div>
                 </div>
               </div>
             </section>

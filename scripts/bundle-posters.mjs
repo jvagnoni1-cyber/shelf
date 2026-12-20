@@ -17,7 +17,8 @@
 //   - external poster URLs in app/film-library.ts, app/film-expansion*.json and
 //     app/additional-covers.json are replaced with the local paths, and films
 //     that had no poster get one in app/additional-covers.json;
-//   - public/data/credits.json is written: the cast, crew and local alternate
+//   - data/credits.json and the shards in public/data/films and public/data/people
+//     are written (scripts/credit-shards.mjs): the cast, crew and local alternate
 //     posters the app fetches when a film or person page is first opened.
 //
 // image.tmdb.org needs no key. Behind a proxy, run with NODE_USE_ENV_PROXY=1.
@@ -28,14 +29,14 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
 import { loadModule } from "./import-tmdb.mjs";
+import { SLIM_PATH, writeCreditShards } from "./credit-shards.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const POSTER_DIR = path.join(ROOT, "public", "posters");
 const DATA_DIR = path.join(ROOT, "public", "data");
 const CREDITS_IN = path.join(ROOT, "app", "people-credits.json");
-const CREDITS_OUT = path.join(DATA_DIR, "credits.json");
 const COVERS_PATH = path.join(ROOT, "app", "additional-covers.json");
-const LIBRARY_SOURCES = ["film-library.ts", "film-expansion.json", "film-expansion-2.json", "additional-covers.json"].map((name) => path.join(ROOT, "app", name));
+const LIBRARY_SOURCES = ["film-library.ts", "film-expansion.json", "film-expansion-2.json", "film-expansion-3.json", "additional-covers.json"].map((name) => path.join(ROOT, "app", name));
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
 export const ALTERNATES = 3;
 const CONCURRENCY = 6;
@@ -246,13 +247,13 @@ export async function main(argv) {
       posters,
     };
   }
-  writeFile(CREDITS_OUT, JSON.stringify({ source: credits.source ?? null, generatedAt: new Date().toISOString(), films }));
+  writeCreditShards(FILM_LIBRARY, { source: credits.source ?? null, films }, filmKey);
 
   // Remove bundled WebP files nothing points at any more (skipped repeats).
   let removed = 0;
   if (!Number.isFinite(args.limit)) {
     const referenced = new Set();
-    for (const source of [...LIBRARY_SOURCES, CREDITS_OUT]) for (const match of fs.readFileSync(source, "utf8").matchAll(/\/posters\/[a-f0-9]{16}\.(?:webp|jpg|png)/g)) referenced.add(match[0]);
+    for (const source of [...LIBRARY_SOURCES, SLIM_PATH]) for (const match of fs.readFileSync(source, "utf8").matchAll(/\/posters\/[a-f0-9]{16}\.(?:webp|jpg|png)/g)) referenced.add(match[0]);
     for (const name of fs.readdirSync(POSTER_DIR)) {
       if (/^[a-f0-9]{16}\.webp$/.test(name) && !referenced.has(`/posters/${name}`)) {
         fs.unlinkSync(path.join(POSTER_DIR, name));

@@ -1,11 +1,14 @@
 import { FILM_LIBRARY, type FilmReference } from "../app/film-library";
 import { filmKey, slugify } from "./film-keys";
+import { roleForJob, shardOf, type PersonShardEntry } from "./credit-shards";
+
+export { roleForJob };
 
 // Directors are indexed straight away because they are part of every film
-// record. Cast, crew and alternate posters live in public/data/credits.json
-// (written by scripts/bundle-posters.mjs) and are loaded with loadCredits()
-// the first time a film or person page opens, so they stay out of the main
-// app bundle.
+// record. Cast, crew and alternate posters live in small shard files
+// (public/data/films/<shard>.json and public/data/people/<shard>.json, see
+// lib/credit-shards.ts) that load when a film or person page opens, so the
+// app never downloads credits for the whole library at once.
 
 export type CreditPerson = { name: string; tmdbId?: number; character?: string; job?: string; department?: string; order?: number };
 export type FilmCredits = { tmdbId?: number; cast: CreditPerson[]; crew: CreditPerson[]; posters?: string[] };
@@ -19,15 +22,11 @@ export type Person = { slug: string; name: string; tmdbId?: number; films: Perso
 
 export const ROLE_ORDER = ["Director", "Writer", "Producer", "Cinematography", "Music", "Cast"];
 
-let creditsFile: CreditsFile = { source: null, generatedAt: null, films: {} };
-let creditsLoaded = false;
+const filmCredits = new Map<string, FilmCredits>();
+let source: string | null = null;
 
 export function creditsSource() {
-  return creditsFile.source ?? null;
-}
-
-export function hasCreditsLoaded() {
-  return creditsLoaded;
+  return source;
 }
 
 // "Joel and Ethan Coen" -> ["Joel Coen", "Ethan Coen"]: a single first name
@@ -40,15 +39,6 @@ export function splitDirectors(value: string): string[] {
     if (index < parts.length - 1 && !name.includes(" ") && surname) return `${name} ${surname}`;
     return name;
   });
-}
-
-export function roleForJob(job: string): string | null {
-  if (job === "Director") return "Director";
-  if (job === "Producer" || job === "Executive Producer") return "Producer";
-  if (job === "Screenplay" || job === "Writer" || job === "Story") return "Writer";
-  if (job === "Director of Photography") return "Cinematography";
-  if (job === "Original Music Composer") return "Music";
-  return null;
 }
 
 export const LIBRARY: LibraryFilm[] = FILM_LIBRARY.map((film) => ({ ...film, key: filmKey(film.title, film.year) }));
@@ -82,51 +72,108 @@ function addFilm(person: Person, base: FilmBase, role: string, job?: string, cha
   if (character && !entry.character) entry.character = character;
 }
 
+function baseFor(film: LibraryFilm): FilmBase {
+  return { key: film.key, title: film.title, year: film.year, artworkUrl: film.artworkUrl };
+}
+
+function sortFilms(person: Person) {
+  person.films.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title));
+}
+
+function addFilmCredits(film: LibraryFilm, credits: FilmCredits) {
+  const base = baseFor(film);
+  for (const member of credits.cast ?? []) addFilm(personFor(member.name, member.tmdbId), base, "Cast", undefined, member.character);
+  for (const member of credits.crew ?? []) {
+    const role = roleForJob(member.job ?? "");
+    if (role) addFilm(personFor(member.name, member.tmdbId), base, role, member.job);
+  }
+}
+
 function buildIndex() {
   people = new Map<string, Person>();
   for (const film of LIBRARY) {
-    const base = { key: film.key, title: film.title, year: film.year, artworkUrl: film.artworkUrl };
-    for (const name of splitDirectors(film.director)) {
-      addFilm(personFor(name), base, "Director");
-    }
-    const filmCredits = creditsFile.films[film.key];
-    if (!filmCredits) continue;
-    for (const member of filmCredits.cast ?? []) {
-      addFilm(personFor(member.name, member.tmdbId), base, "Cast", undefined, member.character);
-    }
-    for (const member of filmCredits.crew ?? []) {
-      const role = roleForJob(member.job ?? "");
-      if (!role) continue;
-      addFilm(personFor(member.name, member.tmdbId), base, role, member.job);
-    }
+    for (const name of splitDirectors(film.director)) addFilm(personFor(name), baseFor(film), "Director");
   }
-  for (const person of people.values()) {
-    person.films.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.title.localeCompare(b.title));
-  }
+  for (const person of people.values()) sortFilms(person);
 }
 buildIndex();
 
-// Replace the credits data and rebuild the people index. Exported for tests.
+// Add a whole credits file at once and index everyone in it. Used by tests
+// and by anything that already holds credits for many films.
 export function applyCredits(data: CreditsFile) {
-  creditsFile = { source: data.source ?? null, generatedAt: data.generatedAt ?? null, films: data.films ?? {} };
-  creditsLoaded = true;
-  buildIndex();
+  source = data.source ?? source;
+  for (const [key, credits] of Object.entries(data.films ?? {})) {
+    filmCredits.set(key, credits);
+    const film = filmsByKey.get(key);
+    if (film) addFilmCredits(film, credits);
+  }
+  for (const person of people.values()) sortFilms(person);
 }
 
-let creditsRequest: Promise<void> | null = null;
-// Fetch public/data/credits.json once. If it is missing or offline, pages keep
-// working with directors only and the next call tries again.
-export function loadCredits(): Promise<void> {
-  if (creditsLoaded) return Promise.resolve();
-  if (!creditsRequest) {
-    creditsRequest = fetch("/data/credits.json")
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`credits ${response.status}`))))
-      .then((data: CreditsFile) => applyCredits(data))
+// Shard loading. Each shard is fetched once; a failed fetch (offline) is
+// forgotten so the next visit tries again, and pages keep working with
+// directors only in the meantime.
+const shardRequests = new Map<string, Promise<void>>();
+const loadedFilmShards = new Set<string>();
+const loadedPeople = new Set<string>();
+
+function loadShard(path: string, apply: (data: unknown) => void) {
+  let request = shardRequests.get(path);
+  if (!request) {
+    request = fetch(path)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`${path} ${response.status}`))))
+      .then(apply)
       .catch(() => {
-        creditsRequest = null;
+        shardRequests.delete(path);
       });
+    shardRequests.set(path, request);
   }
-  return creditsRequest;
+  return request;
+}
+
+export function hasFilmCredits(key: string) {
+  return filmCredits.has(key) || loadedFilmShards.has(shardOf(key));
+}
+
+export function loadFilmCredits(key: string): Promise<void> {
+  const shard = shardOf(key);
+  if (filmCredits.has(key) || loadedFilmShards.has(shard)) return Promise.resolve();
+  return loadShard(`/data/films/${shard}.json`, (data) => {
+    const file = data as { source?: string; films?: Record<string, FilmCredits> };
+    source = file.source ?? source;
+    for (const [filmId, credits] of Object.entries(file.films ?? {})) if (!filmCredits.has(filmId)) filmCredits.set(filmId, credits);
+    loadedFilmShards.add(shard);
+  });
+}
+
+export function hasPersonCredits(slug: string) {
+  return loadedPeople.has(slug);
+}
+
+export function loadPersonCredits(slug: string): Promise<void> {
+  if (loadedPeople.has(slug)) return Promise.resolve();
+  const shard = shardOf(slug);
+  return loadShard(`/data/people/${shard}.json`, (data) => {
+    const file = data as { source?: string; people?: Record<string, PersonShardEntry> };
+    source = file.source ?? source;
+    for (const [personSlug, entry] of Object.entries(file.people ?? {})) {
+      if (loadedPeople.has(personSlug)) continue;
+      loadedPeople.add(personSlug);
+      const person = personFor(entry.name);
+      for (const [filmId, roles, jobs, character] of entry.films) {
+        const film = filmsByKey.get(filmId);
+        if (!film) continue;
+        for (const role of roles) {
+          const roleJobs = jobs.filter((job) => roleForJob(job) === role);
+          if (roleJobs.length) for (const job of roleJobs) addFilm(person, baseFor(film), role, job, role === "Cast" ? character : undefined);
+          else addFilm(person, baseFor(film), role, undefined, role === "Cast" ? character : undefined);
+        }
+      }
+      sortFilms(person);
+    }
+    // Names in this shard that were not in it still count as loaded.
+    loadedPeople.add(slug);
+  });
 }
 
 // 1-based position in the reference library. Expansions are appended, so a
@@ -138,7 +185,7 @@ export function catalogueNumber(key: string): number | undefined {
 
 // Bundled alternate posters (local /posters/ paths), best-voted first.
 export function posterVariants(key: string): string[] {
-  return (creditsFile.films[key]?.posters ?? []).filter((file) => file.startsWith("/posters/"));
+  return (filmCredits.get(key)?.posters ?? []).filter((file) => file.startsWith("/posters/"));
 }
 
 export function getFilm(key: string) {
@@ -150,18 +197,18 @@ export function getPerson(slug: string) {
 }
 
 export function getCredits(key: string): FilmCredits | undefined {
-  return creditsFile.films[key];
+  return filmCredits.get(key);
 }
 
 export function filmPeople(key: string) {
   const film = filmsByKey.get(key);
   if (!film) return null;
-  const filmCredits = creditsFile.films[key];
+  const credits = filmCredits.get(key);
   const directors = splitDirectors(film.director).map((name) => ({ name, slug: slugify(name) }));
-  const cast = (filmCredits?.cast ?? []).map((member) => ({ name: member.name, character: member.character ?? "", slug: slugify(member.name) }));
+  const cast = (credits?.cast ?? []).map((member) => ({ name: member.name, character: member.character ?? "", slug: slugify(member.name) }));
   // One line per person per role: "Producer, Executive Producer" together.
   const crew: { name: string; job: string; slug: string; role: string }[] = [];
-  for (const member of filmCredits?.crew ?? []) {
+  for (const member of credits?.crew ?? []) {
     const role = roleForJob(member.job ?? "");
     if (!role || role === "Director") continue;
     const job = member.job ?? role;

@@ -1,21 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { hasCreditsLoaded, loadCredits } from "./people";
+import { hasFilmCredits, hasPersonCredits, loadFilmCredits, loadPersonCredits } from "./people";
 
-// True once cast, crew and alternate posters have loaded. Pages render with
-// directors only until then.
-export function useCredits() {
-  const [loaded, setLoaded] = useState(hasCreditsLoaded);
+// True once a credits shard has loaded. Pages render with directors only
+// until then, and re-render when it arrives.
+function useShard(id: string, has: (id: string) => boolean, load: (id: string) => Promise<void>) {
+  const [loadedId, setLoadedId] = useState(() => (has(id) ? id : ""));
   useEffect(() => {
-    if (loaded) return;
+    if (has(id)) {
+      setLoadedId(id);
+      return;
+    }
     let live = true;
-    void loadCredits().then(() => {
-      if (live) setLoaded(hasCreditsLoaded());
+    void load(id).then(() => {
+      if (live && has(id)) setLoadedId(id);
     });
     return () => {
       live = false;
     };
-  }, [loaded]);
-  return loaded;
+  }, [id, has, load]);
+  return loadedId === id;
+}
+
+export function useFilmCredits(key: string) {
+  return useShard(key, hasFilmCredits, loadFilmCredits);
+}
+
+export function usePersonCredits(slug: string) {
+  return useShard(slug, hasPersonCredits, loadPersonCredits);
 }

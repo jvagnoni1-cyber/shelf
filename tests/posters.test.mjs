@@ -51,13 +51,13 @@ test("planFilm keeps bundled art, prefers the library's TMDB poster, and never r
 test("applyCredits adds cast to the people index and exposes local alternate posters", () => {
   const people = loadModule(path.join(root, "lib", "people.ts"));
   const film = people.LIBRARY.find((entry) => entry.director === "Akira Kurosawa");
-  assert.equal(people.hasCreditsLoaded(), false);
+  assert.equal(people.hasFilmCredits(film.key), false);
   assert.deepEqual([...people.posterVariants(film.key)], []);
   people.applyCredits({
     source: "TMDB",
     films: { [film.key]: { cast: [{ name: "Toshiro Mifune", character: "Lead" }], crew: [{ name: "Fumio Hayasaka", job: "Original Music Composer" }], posters: ["/posters/0123456789abcdef.webp", "https://elsewhere.example/x.jpg"] } },
   });
-  assert.equal(people.hasCreditsLoaded(), true);
+  assert.equal(people.hasFilmCredits(film.key), true);
   assert.equal(people.creditsSource(), "TMDB");
   const mifune = people.getPerson("toshiro-mifune");
   assert.ok(mifune.films.some((entry) => entry.key === film.key && entry.roles.includes("Cast")));

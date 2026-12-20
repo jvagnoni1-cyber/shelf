@@ -1,5 +1,6 @@
 import expansion from "./film-expansion.json";
 import expansionTwo from "./film-expansion-2.json";
+import expansionThree from "./film-expansion-3.json";
 import additionalCovers from "./additional-covers.json";
 import { FILM_KEY_ALIASES, rawFilmKey } from "../lib/film-keys";
 export type FilmReference = {
@@ -8,6 +9,8 @@ export type FilmReference = {
   director: string;
   genre: string;
   artworkUrl?: string;
+  // Disc formats TMDB's release notes name (films added in expansion 3).
+  discs?: string[];
 };
 
 const ORIGINAL_FILM_LIBRARY: FilmReference[] = [
@@ -11621,9 +11624,36 @@ for (const film of [...ORIGINAL_FILM_LIBRARY, ...FILM_ADDITIONS, ...expansion, .
   const existing = uniqueFilms.get(key);
   if (!existing || film.year < existing.year) uniqueFilms.set(key, film);
 }
+// Expansion 3 comes from TMDB and is already free of repeats; a remake by the
+// same director (Funny Games 1997 and 2007) is a different film, so only a
+// match within a year counts as the same.
+for (const film of expansionThree as FilmReference[]) {
+  const key = referenceIdentity(film);
+  const existing = uniqueFilms.get(key);
+  if (existing && Math.abs(existing.year - film.year) <= 1) continue;
+  uniqueFilms.set(existing ? `${key}::${film.year}` : key, film);
+}
+
+// Streaming-only films (no disc release) from the original list. The library
+// holds films you can own on disc.
+const STREAMING_ONLY = new Set([
+  "train dreams::2025",
+  "glass onion a knives out mystery::2022",
+  "dont look up::2021",
+  "im thinking of ending things::2020",
+  "happy gilmore 2::2025",
+  "rebel ridge::2024",
+  "mowgli legend of the jungle::2018",
+  "hubie halloween::2020",
+  "the pale blue eye::2022",
+  "war machine::2017",
+]);
 
 // Second names of films listed twice are dropped (see FILM_KEY_ALIASES).
-export const FILM_LIBRARY = Array.from(uniqueFilms.values()).filter((film) => !(rawFilmKey(film.title, film.year) in FILM_KEY_ALIASES)).map((film) => ({
+export const FILM_LIBRARY = Array.from(uniqueFilms.values()).filter((film) => {
+  const key = rawFilmKey(film.title, film.year);
+  return !(key in FILM_KEY_ALIASES) && !STREAMING_ONLY.has(key);
+}).map((film) => ({
   ...film,
   artworkUrl: film.artworkUrl || (additionalCovers as Record<string, string>)[`${film.title}::${film.year}`],
 }));

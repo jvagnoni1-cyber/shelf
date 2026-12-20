@@ -15,13 +15,19 @@ function library(code) {
   return runTs(code, (path) => path.endsWith('film-keys') ? filmKeys : JSON.parse(fs.readFileSync(new URL('../app/'+path, import.meta.url),'utf8'))).FILM_LIBRARY;
 }
 test('adds exactly 400 films without losing existing references or artwork',()=>{
-  const all = library(source);
-  const base = library(source.replace(', ...expansion',''));
+  // Expansion 3 is checked in library-expansion.test.mjs; leave it out here.
+  const withoutThree = source.replace('for (const film of expansionThree as FilmReference[])', 'for (const film of [] as FilmReference[])');
+  assert.notEqual(withoutThree, source);
+  const all = library(withoutThree);
+  const base = library(withoutThree.replace(', ...expansion',''));
   const additions=JSON.parse(fs.readFileSync(new URL('../app/film-expansion.json',import.meta.url),'utf8'));
   // Second names of films listed twice (FILM_KEY_ALIASES) are merged away.
-  const merged=additions.filter(f=>filmKeys.rawFilmKey(f.title,f.year) in filmKeys.FILM_KEY_ALIASES).length;
+  // Streaming-only films (STREAMING_ONLY in film-library.ts) are left out too.
+  const streamingOnly=new Set([...source.matchAll(/^  "([^"]+::\d{4})",$/gm)].map(m=>m[1]));
+  const merged=additions.filter(f=>{const key=filmKeys.rawFilmKey(f.title,f.year);return key in filmKeys.FILM_KEY_ALIASES||streamingOnly.has(key);}).length;
   assert.equal(all.length-base.length,400-merged);
   for (const film of base) assert.ok(all.some(f=>f.title===film.title && f.director===film.director));
+  assert.ok(streamingOnly.has('train dreams::2025'));
   assert.equal(additions.length,400);
   assert.ok(additions.every(f=>f.artworkUrl && f.director && f.year>1900));
 });

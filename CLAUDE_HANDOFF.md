@@ -48,7 +48,7 @@ Important files:
 - `components/install-app-button.tsx` — PWA install/update control.
 - `public/sw.js` — app-shell caching; it never clears user collection data.
 - `wrangler.jsonc` — Cloudflare Workers deployment configuration.
-- `public/data/credits.json` — cast, crew and alternate posters, loaded on demand (`lib/people.ts`).
+- `public/data/films/<shard>.json` and `public/data/people/<shard>.json` — cast, crew and alternate posters in 256 shards each, loaded per page (`lib/people.ts`, `lib/credit-shards.ts`). Source: `data/credits.json`.
 - `scripts/import-tmdb.mjs`, `scripts/bundle-posters.mjs` — data refresh (see TMDB_IMPORT.md).
 
 ## Data model
@@ -155,3 +155,14 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Home: a full-bleed wall of 12 posters (shelf films, then recent additions, then films from the library), the headline, the stats, then a "Visit my shelf" card, then Recently added.
 - The shelf now has its own page at `#/shelf` (route kind `shelf`), styled as "The Den": walnut, brass, lamp glow, DM Serif Display spine titles. The font is bundled in `public/fonts` (OFL), so there are no outside requests.
 - No storage changes: same keys, backup still version 2.
+
+## v12.8 — 10,672 films on disc, sharded credits, averages
+
+- Library grew from 2,258 to 10,672 films: `scripts/expand-library.mjs` adds TMDB films with 300+ votes that are likely on disc (`likelyOnDisc`: a TMDB physical release, released 2012 or earlier, or a cinema run of more than 45 days before digital). Short films (40 minutes or less) and streaming-only films are left out. New films are in `app/film-expansion-3.json`, with one 342px poster each and `discs` (formats from TMDB's release notes, shown on the film page).
+- Ten streaming-only films from the original list are excluded in `STREAMING_ONLY` (`app/film-library.ts`).
+- Nine films that had been matched to the wrong TMDB entry (Birdman, Split, The Witch, Under the Skin, Enemy, A Silent Voice, Crash, Unfriended, Oculus) are fixed in `scripts/tmdb-overrides.json`.
+- Credits are split into 256 film shards and 256 people shards (`lib/credit-shards.ts`, `scripts/credit-shards.mjs`). Hooks: `useFilmCredits(key)`, `usePersonCredits(slug)`. The full slim file is `data/credits.json` (not served).
+- Person pages group films by the person's main role (directing ×2, writing ×1.5, cast ×1.2 weighting over raw counts).
+- Home stats: Collected, Wanted, Avg rating, Avg paid.
+- File budget: about 17,100 files in `public/` (Cloudflare free plan limit 20,000 per deployment).
+- Next big idea from the owner: friends who can see each other's shelves and wantlists. That needs accounts and a sync service (e.g. D1 + auth on the same Cloudflare account); the app is local-only today.

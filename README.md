@@ -67,4 +67,4 @@ for future work are in `CLAUDE_HANDOFF.md`.
 
 ## Posters and credits
 
-Posters ship with the app in `public/posters/`, and cast and crew are in `public/data/credits.json`. Nothing is loaded from other sites. To refresh them from TMDB, see [TMDB_IMPORT.md](TMDB_IMPORT.md).
+Posters ship with the app in `public/posters/`, and cast and crew are in small files under `public/data/`. Nothing is loaded from other sites. To refresh them from TMDB, see [TMDB_IMPORT.md](TMDB_IMPORT.md).

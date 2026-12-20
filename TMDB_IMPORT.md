@@ -27,11 +27,29 @@ Updating the data takes two steps, both run from the project folder.
   WebP into `public/posters/`. Posters that are already bundled are kept.
 - It replaces external poster links in the library files with the local
   paths.
-- It writes `public/data/credits.json`, which the app loads the first time a
-  film or person page opens.
+- It writes `data/credits.json` (all credits, kept in the repository) and splits
+  it into 256 small files each in `public/data/films/` and `public/data/people/`
+  (`scripts/credit-shards.mjs`). A film or person page loads only the one file
+  it needs.
 - Existing images are skipped, so you can re-run it safely.
 
 Then run `npm run build` (or `npm run deploy`).
+
+## 3. Add more films (films on disc only)
+
+    TMDB_API_KEY=your_key node scripts/expand-library.mjs --limit 40          # test run
+    TMDB_API_KEY=your_key node scripts/expand-library.mjs --min-votes 300     # full run
+
+- Finds every TMDB film with at least `--min-votes` votes that is not in the
+  library yet, and keeps it only if TMDB lists a physical (disc) release.
+  Streaming-only films are left out.
+- New films get one bundled poster (342px WebP), their cast and crew, and the
+  disc formats named in TMDB's release notes (shown on the film page).
+- Writes `app/film-expansion-3.json`, adds to `app/people-credits.json` and
+  rebuilds the credit files. Responses are cached in `.tmdb-cache/`
+  (git-ignored), so an interrupted run resumes quickly.
+- Cloudflare's free Workers plan allows 20,000 files per deployment; keep
+  `public/posters` plus the other assets under that.
 
 Behind a corporate or sandbox proxy, prefix both commands with
 `NODE_USE_ENV_PROXY=1` (Node 22.21 or newer).

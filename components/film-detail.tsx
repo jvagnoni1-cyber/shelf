@@ -9,7 +9,7 @@ import { StarRating } from "@/components/star-rating";
 import type { FilmReference } from "@/app/film-library";
 import { filmKey } from "@/lib/film-keys";
 import { ROLE_ORDER, catalogueNumber, creditsSource, filmPeople, getCredits, posterVariants, similarFilms } from "@/lib/people";
-import { useCredits } from "@/lib/use-credits";
+import { useFilmCredits } from "@/lib/use-credits";
 import type { DiscItem, ShelfStatus } from "@/lib/shelf-types";
 import { moviePosterDbSearchUrl } from "@/lib/poster-search";
 
@@ -46,7 +46,7 @@ export function FilmDetail({
   onChoosePoster: (path: string | null) => void;
   renderPoster: (film: PosterFilm) => ReactNode;
 }) {
-  const creditsLoaded = useCredits();
+  const creditsLoaded = useFilmCredits(filmId);
   const details = filmPeople(filmId);
   if (!details) return <DetailMissing onBack={onBack} />;
 
@@ -77,6 +77,7 @@ export function FilmDetail({
           <p className="eyebrow">Film</p>
           <h1 className="detail-title">{film.title}</h1>
           <p className="detail-meta">{[film.year, film.genre].filter(Boolean).join(" · ")}</p>
+          {film.discs?.length ? <p className="detail-discs" aria-label="Released on">{film.discs.map((format) => <span key={format} className="disc-format">{format}</span>)}</p> : null}
           {directors.length > 0 && (
             <p className="detail-credit">
               Directed by{" "}

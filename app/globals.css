@@ -1729,3 +1729,7 @@ input:focus-visible {
   .mobile-bottom-nav button.active::before { top: 50%; left: 50%; right: auto; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #fafafa; }
   .mobile-bottom-nav .mobile-add { color: #fafafa; }
 }
+
+/* Disc formats a film is released on (film page). */
+.detail-discs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.disc-format { padding: 4px 9px; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink); font: 700 .68rem/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; }
