@@ -1,10 +1,11 @@
 "use client";
 
-import { Disc3, Download, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Copy, Disc3, Download, Ellipsis, EllipsisVertical, Menu, RefreshCw, Share, SquarePlus } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { detectInstallPlatform, isEdge, type InstallPlatform } from "@/lib/install-guide";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -21,7 +22,9 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [isIos, setIsIos] = useState(false);
+  const [platform, setPlatform] = useState<InstallPlatform>("unsupported");
+  const [edge, setEdge] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -29,7 +32,8 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
 
   useEffect(() => {
     setInstalled(appIsInstalled());
-    setIsIos(/iphone|ipad|ipod/i.test(window.navigator.userAgent));
+    setPlatform(detectInstallPlatform(window.navigator.userAgent, window.navigator.maxTouchPoints));
+    setEdge(isEdge(window.navigator.userAgent));
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((reg) => {
@@ -75,6 +79,16 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
     if (choice.outcome === "accepted") setInstalled(true);
   }
 
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.origin + "/");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   async function checkForUpdate() {
     if (updateReady && registration?.waiting) {
       navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
@@ -99,36 +113,121 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
         <RefreshCw aria-hidden="true" /> <span>{checking ? "Checking…" : updateReady ? "Update ready · Apply" : "Update app"}</span>
       </Button>
       {updateMessage && <span role="status" className="results-note">{updateMessage}</span>}
-      {!installed && <Button type="button" variant="outline" className="install-app-button" onClick={installApp} aria-label="Install Shelf as an app">
-        <Download aria-hidden="true" /> <span>Install app</span>
+      {!installed && <Button type="button" variant="outline" className="install-app-button" onClick={installApp} aria-label={installPrompt ? "Install Shelf as an app" : "How to install Shelf as an app"}>
+        <Download aria-hidden="true" /> <span>{installPrompt ? "Install app" : "How to install"}</span>
       </Button>}
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent className="install-dialog">
           <DialogHeader className="install-dialog-heading">
             <span className="install-dialog-icon"><Disc3 aria-hidden="true" /></span>
             <div>
-              <DialogTitle>Install Shelf</DialogTitle>
-              <DialogDescription>Put the catalogue on your home screen and open it like a normal app.</DialogDescription>
+              <DialogTitle>Add Shelf to your home screen</DialogTitle>
+              <DialogDescription>This is done from your browser, not from inside Shelf. It takes a few seconds.</DialogDescription>
             </div>
           </DialogHeader>
-          <ol className="install-steps">
-            {isIos ? (
-              <>
-                <li><span className="install-step-number">1</span><span>Open this page in Safari and tap the Share button.</span></li>
-                <li><span className="install-step-number">2</span><span>Scroll down and choose <strong>Add to Home Screen</strong>.</span></li>
-                <li><span className="install-step-number">3</span><span>Tap <strong>Add</strong> to install Shelf.</span></li>
-              </>
-            ) : (
-              <>
-                <li><span className="install-step-number">1</span><span>Open your browser menu.</span></li>
-                <li><span className="install-step-number">2</span><span>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</span></li>
-                <li><span className="install-step-number">3</span><span>Confirm to install Shelf.</span></li>
-              </>
-            )}
-          </ol>
+          <InstallSteps platform={platform} edge={edge} />
+          {(platform === "ios-other" || platform === "in-app" || platform === "unsupported") && (
+            <Button type="button" variant="outline" className="install-copy-link" onClick={copyLink}>
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />} <span>{copied ? "Link copied" : "Copy Shelf’s link"}</span>
+            </Button>
+          )}
           <DialogFooter showCloseButton />
         </DialogContent>
       </Dialog>
     </>
   );
+}
+
+function Key({ children }: { children: ReactNode }) {
+  return <span className="install-key">{children}</span>;
+}
+
+function Steps({ steps, note }: { steps: ReactNode[]; note?: ReactNode }) {
+  return (
+    <>
+      <ol className="install-steps">
+        {steps.map((step, index) => <li key={index}><span className="install-step-number">{index + 1}</span><span>{step}</span></li>)}
+      </ol>
+      {note && <p className="install-note">{note}</p>}
+    </>
+  );
+}
+
+// Step wording follows each browser's own menu labels.
+function InstallSteps({ platform, edge }: { platform: InstallPlatform; edge: boolean }) {
+  switch (platform) {
+    case "ios-safari":
+      return <Steps
+        steps={[
+          <>Tap Safari’s <Key><Share aria-hidden="true" /> Share</Key> button. It’s in the bar at the bottom (or top) of the screen; if you can’t see it, tap <Key><Ellipsis aria-hidden="true" /></Key> first.</>,
+          <>Scroll down the list and tap <Key><SquarePlus aria-hidden="true" /> Add to Home Screen</Key>.</>,
+          <>Tap <strong>Add</strong>. Shelf’s icon appears on your home screen.</>,
+        ]}
+        note="Open Shelf from that icon from now on. It runs full screen and works offline."
+      />;
+    case "ios-other":
+      return <Steps
+        steps={[
+          <>Tap the <Key><Share aria-hidden="true" /> Share</Key> button in this browser’s address bar.</>,
+          <>Tap <Key><SquarePlus aria-hidden="true" /> Add to Home Screen</Key>, then <strong>Add</strong>.</>,
+          <>No such option? Copy the link below, open <strong>Safari</strong>, paste it into the address bar, and follow Safari’s steps there.</>,
+        ]}
+      />;
+    case "in-app":
+      return <Steps
+        steps={[
+          <>You’re in a browser built into another app, which can’t add Shelf to your home screen.</>,
+          <>Tap that app’s <Key><Ellipsis aria-hidden="true" /></Key> menu and choose <strong>Open in browser</strong> (or <strong>Open in Safari</strong>). Or copy the link below and paste it into Safari or Chrome.</>,
+          <>Then open Settings in Shelf there and tap <strong>How to install</strong> again.</>,
+        ]}
+      />;
+    case "samsung":
+      return <Steps
+        steps={[
+          <>Tap the <Key><Menu aria-hidden="true" /> menu</Key> button at the bottom of Samsung Internet.</>,
+          <>Tap <strong>Add page to</strong>, then <strong>Home screen</strong>.</>,
+          <>Tap <strong>Add</strong>.</>,
+        ]}
+      />;
+    case "android-firefox":
+      return <Steps
+        steps={[
+          <>Tap Firefox’s <Key><EllipsisVertical aria-hidden="true" /> menu</Key> button.</>,
+          <>Tap <strong>Add app to Home screen</strong> (on some versions it’s under <strong>Add to Home screen</strong>).</>,
+          <>Tap <strong>Add</strong>.</>,
+        ]}
+      />;
+    case "android-chrome":
+      return <Steps
+        steps={[
+          <>Tap the browser’s <Key><EllipsisVertical aria-hidden="true" /> menu</Key> button, at the top right (in Edge it’s <Key><Menu aria-hidden="true" /></Key> at the bottom).</>,
+          <>In that menu, tap <strong>Add to Home screen</strong> (Edge calls it <strong>Add to phone</strong>).</>,
+          <>Choose <strong>Install</strong> if asked, then confirm.</>,
+        ]}
+        note="If the browser menu has no such option, reload the page once and try again."
+      />;
+    case "desktop-chromium":
+      return edge
+        ? <Steps steps={[
+          <>Click Edge’s <Key><Ellipsis aria-hidden="true" /> menu</Key> at the top right.</>,
+          <>Choose <strong>Apps</strong>, then <strong>Install this site as an app</strong>.</>,
+          <>Click <strong>Install</strong>.</>,
+        ]} />
+        : <Steps steps={[
+          <>Click Chrome’s <Key><EllipsisVertical aria-hidden="true" /> menu</Key> at the top right.</>,
+          <>Choose <strong>Cast, save and share</strong>, then <strong>Install page as app</strong>.</>,
+          <>Click <strong>Install</strong>.</>,
+        ]} />;
+    case "desktop-safari":
+      return <Steps steps={[
+        <>In Safari’s menu bar, choose <strong>File</strong>, then <strong>Add to Dock</strong>.</>,
+        <>Click <strong>Add</strong>. Shelf opens from the Dock like any app.</>,
+      ]} />;
+    default:
+      return <Steps steps={[
+        <>This browser can’t install web apps.</>,
+        <>Copy the link below and open it in <strong>Chrome</strong> or <strong>Edge</strong> (on a phone: <strong>Safari</strong> on iPhone, <strong>Chrome</strong> on Android).</>,
+        <>Then open Settings in Shelf and tap <strong>How to install</strong>.</>,
+      ]} />;
+  }
 }
