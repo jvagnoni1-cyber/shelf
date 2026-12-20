@@ -1505,3 +1505,4 @@ input:focus-visible {
 .artwork-upload-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .artwork-upload-actions button { border-radius: 999px; }
 .upload-error { color: #ffb4b2 !important; }
+.settings-panel .app-version { margin-top: 4px; color: var(--muted-foreground); font: 600 0.72rem/1.4 var(--mono, ui-monospace, monospace); letter-spacing: 0.08em; text-transform: uppercase; }

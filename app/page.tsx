@@ -93,6 +93,8 @@ const STORAGE_KEY = "disc-archive:items:v1";
 const VIEW_KEY = "disc-archive:view:v1";
 const RATINGS_KEY = "disc-archive:ratings:v1";
 const TOP_FOUR_KEY = "disc-archive:top-four:v1";
+// Shown in Settings; bump with each release so an update is easy to confirm.
+const APP_VERSION = "12.1";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -947,7 +949,8 @@ export default function Home() {
           <div><p className="eyebrow">App &amp; data</p><strong>Keep your shelf safe</strong><p>Your collection, ratings and Top Four are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
           <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button><Button variant="outline" onClick={() => exportCollection("owned")} disabled={!ownedItems.length}><Download /> Export collection</Button><Button variant="outline" onClick={() => exportCollection("wanted")} disabled={!wantedItems.length}><Download /> Export wantlist</Button></div>
           <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
-          <p className="results-note">Backup includes both lists, editions, ratings, Top Four, notes and cover links. Restore adds missing entries and keeps existing entries.</p>
+          <p className="results-note">Backup includes both lists, editions, ratings, Top Four, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
+          <p className="app-version">Shelf version {APP_VERSION}</p>
           {backupMessage && <p role="status">{backupMessage}</p>}
         </section>}
         {tab === "home" ? (
