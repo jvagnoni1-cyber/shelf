@@ -63,7 +63,10 @@ export function hasDiscRelease(releaseDates) {
 // cinema run, or skip cinemas altogether, so they stay out.
 const STREAMING_ERA = 2013;
 const CINEMA_WINDOW_DAYS = 45;
-export function likelyOnDisc(releaseDates, year) {
+// A film still in cinemas is not on disc yet: without a listed disc release
+// it needs to be out this long (a typical cinema-to-disc window).
+const DISC_WAIT_DAYS = 90;
+export function likelyOnDisc(releaseDates, year, now = Date.now()) {
   if (hasDiscRelease(releaseDates)) return true;
   if (year && year < STREAMING_ERA) return true;
   let cinema = null;
@@ -77,6 +80,7 @@ export function likelyOnDisc(releaseDates, year) {
     }
   }
   if (cinema === null) return false;
+  if ((now - cinema) / 86400000 < DISC_WAIT_DAYS) return false;
   return digital === null || (digital - cinema) / 86400000 > CINEMA_WINDOW_DAYS;
 }
 
@@ -205,6 +209,26 @@ export async function main(argv) {
   const credits = JSON.parse(fs.readFileSync(CREDITS_PATH, "utf8"));
   const expansion = fs.existsSync(EXPANSION_PATH) ? JSON.parse(fs.readFileSync(EXPANSION_PATH, "utf8")) : [];
 
+  // Re-check films added on earlier runs (from the cache), so a rule change
+  // or a film that turns out to be a short is applied to them too.
+  const shortCachePath = path.join(args.cache, `shorts-${args.minVotes}.json`);
+  const knownShorts = new Set(fs.existsSync(shortCachePath) ? JSON.parse(fs.readFileSync(shortCachePath, "utf8")) : []);
+  const pruned = [];
+  for (let index = expansion.length - 1; index >= 0; index -= 1) {
+    const film = expansion[index];
+    const key = filmKey(film.title, film.year);
+    const id = credits.films[key]?.tmdbId;
+    const file = id ? path.join(args.cache, "movie", `${id}.json`) : null;
+    if (!file || !fs.existsSync(file)) continue;
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (knownShorts.has(Number(id)) || !likelyOnDisc(data.release_dates, film.year)) {
+      pruned.push(`${film.title} (${film.year})`);
+      expansion.splice(index, 1);
+      delete credits.films[key];
+    }
+  }
+  if (pruned.length) console.log(`Removed ${pruned.length} films no longer passing the checks: ${pruned.join("; ")}`);
+
   const knownIds = new Set(Object.values(credits.films).map((film) => String(film.tmdbId ?? "")).filter(Boolean));
   const knownKeys = new Set(FILM_LIBRARY.map((film) => filmKey(film.title, film.year)));
 
@@ -227,7 +251,7 @@ export async function main(argv) {
     writeFile(discoverCache, JSON.stringify(candidates));
   }
   // Short films (40 minutes or less) are left out.
-  const shortCache = path.join(args.cache, `shorts-${args.minVotes}.json`);
+  const shortCache = shortCachePath;
   let shortList;
   if (fs.existsSync(shortCache)) shortList = JSON.parse(fs.readFileSync(shortCache, "utf8"));
   else {

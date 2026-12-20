@@ -45,16 +45,16 @@ export function loadModule(file, cache = new Map()) {
   const js = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  const module = { exports: {} };
-  cache.set(file, module);
+  const mod = { exports: {} };
+  cache.set(file, mod);
   const dir = path.dirname(file);
   const req = (spec) => {
     const target = path.resolve(dir, spec);
     if (spec.endsWith(".json")) return JSON.parse(fs.readFileSync(target, "utf8"));
     return loadModule(target.endsWith(".ts") ? target : `${target}.ts`, cache);
   };
-  vm.runInNewContext(js, { exports: module.exports, module, require: req });
-  return module.exports;
+  vm.runInNewContext(js, { exports: mod.exports, module: mod, require: req });
+  return mod.exports;
 }
 
 export function normaliseForMatch(value) {

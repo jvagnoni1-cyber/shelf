@@ -9,7 +9,6 @@ import {
   ExternalLink,
   Film,
   Grid3X3,
-  Heart,
   ArrowRight,
   ChevronLeft,
   Home as HomeIcon,
@@ -21,7 +20,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { FormEvent, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -44,7 +43,7 @@ import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
 import { Accession } from "../components/detail-shared";
-import { catalogueNumber, posterVariants } from "../lib/people";
+import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
 import { DisplayShelf, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
@@ -97,6 +96,30 @@ type CatalogueRecord =
   | { kind: "library"; key: string; film: FilmReference }
   | { kind: "item"; key: string; item: DiscItem; shelfNumber?: number };
 
+// The film library's search data and sort orders, worked out once rather than
+// on every keystroke (the library has over 10,000 films).
+type SearchEntry = { record: CatalogueRecord; title: string; haystack: string };
+const titleCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+const LIBRARY_SEARCH: SearchEntry[] = FILM_LIBRARY.map((film) => ({
+  record: { kind: "library", key: filmKey(film.title, film.year), film },
+  title: normaliseTitle(film.title),
+  haystack: normaliseTitle(`${film.title} ${film.director} ${film.genre}`),
+}));
+const LIBRARY_ORDER: Record<string, SearchEntry[]> = {
+  az: [...LIBRARY_SEARCH].sort((a, b) => titleCollator.compare((a.record as { film: FilmReference }).film.title, (b.record as { film: FilmReference }).film.title)),
+  "year-new": [...LIBRARY_SEARCH].sort((a, b) => (b.record as { film: FilmReference }).film.year - (a.record as { film: FilmReference }).film.year),
+  "year-old": [...LIBRARY_SEARCH].sort((a, b) => (a.record as { film: FilmReference }).film.year - (b.record as { film: FilmReference }).film.year),
+};
+
+// How well a title answers the search: exact, then starts with it, then a
+// word in the title starts with it, then anywhere (director, genre, notes).
+function matchRank(title: string, needle: string) {
+  if (title === needle || title.replace(/^(the|a|an) /, "") === needle) return 0;
+  if (title.startsWith(needle) || title.replace(/^(the|a|an) /, "").startsWith(needle)) return 1;
+  if (` ${title}`.includes(` ${needle}`)) return 2;
+  return 3;
+}
+
 const STORAGE_KEY = "disc-archive:items:v1";
 const VIEW_KEY = "disc-archive:view:v1";
 const RATINGS_KEY = "disc-archive:ratings:v1";
@@ -105,7 +128,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.8";
+const APP_VERSION = "12.9";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -420,6 +443,35 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
   );
 }
 
+// Actors, directors and crew whose names match the Library search. The name
+// list starts loading at the first letter typed; matches show from three.
+function usePeopleSearch(query: string, enabled: boolean) {
+  const [ready, setReady] = useState(hasPeopleIndex);
+  const active = enabled && query.trim().length >= 3;
+  const typing = enabled && query.trim().length >= 1;
+  useEffect(() => {
+    if (!typing || ready) return;
+    let live = true;
+    void loadPeopleIndex().then(() => { if (live) setReady(hasPeopleIndex()); });
+    return () => { live = false; };
+  }, [typing, ready]);
+  return useMemo(() => (ready && active ? searchPeople(query) : []), [ready, active, query]);
+}
+
+function PeopleMatches({ people, onOpenPerson }: { people: ReturnType<typeof searchPeople>; onOpenPerson: (slug: string) => void }) {
+  if (!people.length) return null;
+  return (
+    <div className="people-matches" aria-label="People">
+      <span className="people-matches-label">People</span>
+      {people.map((person) => (
+        <button type="button" key={person.slug} className="person-chip" onClick={() => onOpenPerson(person.slug)}>
+          {person.name} <span>{person.films}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Cover for one edition, chosen from the film's bundled posters. "Film's
 // poster" follows whatever the film page is set to.
 function EditionCoverPicker({ filmId, value, disabled, onChange }: { filmId: string; value: string; disabled: boolean; onChange: (cover: string) => void }) {
@@ -626,45 +678,53 @@ export default function Home() {
     return map;
   }, [ownedItems]);
 
+  const searchQuery = useDeferredValue(query);
+  const peopleHits = usePeopleSearch(searchQuery, tab === "library" && route.kind === "tab");
   const records = useMemo<CatalogueRecord[]>(() => {
-    const source: CatalogueRecord[] = tab === "home"
-      ? []
-      : tab === "library"
-      ? FILM_LIBRARY.map((film) => ({ kind: "library", key: filmKey(film.title, film.year), film }))
-      : items.filter((item) => item.status === tab).map((item) => ({ kind: "item", key: item.id, item, shelfNumber: item.status === "owned" ? ownedOrder.get(item.id) : undefined }));
-
-    const needle = normaliseTitle(query);
-    const filtered = source.filter((record) => {
-      const item = record.kind === "item" ? record.item : null;
-      const film = record.kind === "library" ? record.film : null;
-      const title = film?.title || item!.title;
-      const itemDirector = film?.director || item!.director;
-      const itemGenre = film?.genre || item!.genre;
-      const haystack = normaliseTitle([title, itemDirector, itemGenre, item?.edition, item?.notes].filter(Boolean).join(" "));
-      if (needle && !haystack.includes(needle)) return false;
-      if (genre !== "All" && itemGenre !== genre) return false;
-      if (director !== "All" && itemDirector !== director) return false;
-      if (item && format !== "All" && item.format !== format) return false;
-      if (item && packaging !== "All" && item.packaging !== packaging) return false;
-      return true;
-    });
-
-    return filtered.sort((a, b) => {
-      const aItem = a.kind === "item" ? a.item : null;
-      const bItem = b.kind === "item" ? b.item : null;
-      const aFilm = a.kind === "library" ? a.film : null;
-      const bFilm = b.kind === "library" ? b.film : null;
-      const aTitle = aFilm?.title || aItem!.title;
-      const bTitle = bFilm?.title || bItem!.title;
-      const aYear = aFilm?.year || aItem?.year || 0;
-      const bYear = bFilm?.year || bItem?.year || 0;
-      if (sort === "az") return aTitle.localeCompare(bTitle);
-      if (sort === "year-new") return bYear - aYear;
-      if (sort === "year-old") return aYear - bYear;
-      if (sort === "price") return (bItem?.price || 0) - (aItem?.price || 0);
-      return (bItem?.addedAt || 0) - (aItem?.addedAt || 0);
-    });
-  }, [director, format, genre, items, ownedOrder, packaging, query, sort, tab]);
+    if (tab === "home") return [];
+    const needle = normaliseTitle(searchQuery);
+    let entries: SearchEntry[];
+    if (tab === "library") {
+      // Already in the chosen order, so filtering keeps it sorted.
+      entries = (LIBRARY_ORDER[sort] ?? LIBRARY_ORDER.az).filter((entry) => {
+        const film = (entry.record as { film: FilmReference }).film;
+        if (needle && !entry.haystack.includes(needle)) return false;
+        if (genre !== "All" && film.genre !== genre) return false;
+        if (director !== "All" && film.director !== director) return false;
+        return true;
+      });
+    } else {
+      entries = items.filter((item) => {
+        if (item.status !== tab) return false;
+        if (genre !== "All" && item.genre !== genre) return false;
+        if (director !== "All" && item.director !== director) return false;
+        if (format !== "All" && item.format !== format) return false;
+        if (packaging !== "All" && item.packaging !== packaging) return false;
+        return true;
+      }).map((item) => ({
+        record: { kind: "item" as const, key: item.id, item, shelfNumber: item.status === "owned" ? ownedOrder.get(item.id) : undefined },
+        title: normaliseTitle(item.title),
+        haystack: normaliseTitle([item.title, item.director, item.genre, item.edition, item.notes].filter(Boolean).join(" ")),
+      })).filter((entry) => !needle || entry.haystack.includes(needle));
+      entries.sort((a, b) => {
+        const aItem = (a.record as { item: DiscItem }).item;
+        const bItem = (b.record as { item: DiscItem }).item;
+        if (sort === "az") return titleCollator.compare(aItem.title, bItem.title);
+        if (sort === "year-new") return (bItem.year || 0) - (aItem.year || 0);
+        if (sort === "year-old") return (aItem.year || 0) - (bItem.year || 0);
+        if (sort === "price") return (bItem.price || 0) - (aItem.price || 0);
+        return (bItem.addedAt || 0) - (aItem.addedAt || 0);
+      });
+    }
+    // While searching, titles that match best come first; the chosen order
+    // holds within each group (Array.prototype.sort is stable).
+    if (needle) {
+      const ranked = entries.map((entry) => ({ entry, rank: matchRank(entry.title, needle) }));
+      ranked.sort((a, b) => a.rank - b.rank);
+      entries = ranked.map((item) => item.entry);
+    }
+    return entries.map((entry) => entry.record);
+  }, [director, format, genre, items, ownedOrder, packaging, searchQuery, sort, tab]);
 
   const statusByFilm = useMemo(() => {
     const map = new Map<string, Set<ShelfStatus>>();
@@ -693,12 +753,6 @@ export default function Home() {
     });
     return map;
   }, [items]);
-
-  // Owned editions carry their accession number; anything else its catalogue number.
-  function accessionForFilm(key: string): AccessionMark {
-    const ownedEdition = ownedItems.find((item) => filmKey(item.title, item.year) === key);
-    return ownedEdition ? { kind: "acc", number: ownedOrder.get(ownedEdition.id) } : { kind: "cat", number: catalogueNumber(key) };
-  }
 
   const shelfFilms = useMemo(() => shelf.map((key) => ({ key, film: filmReferenceByKey.get(key) })).filter((entry): entry is { key: string; film: FilmReference } => Boolean(entry.film)), [shelf, filmReferenceByKey]);
   // Each shelf film shows the owned edition's cover when there is one (an
@@ -806,12 +860,6 @@ export default function Home() {
       setProfileMessage("Added to your shelf.");
       return [...current, key];
     });
-  }
-
-  function browseFilm(title: string) {
-    changeTab("library");
-    setQuery(title);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function openBlankEditor() {
@@ -995,7 +1043,7 @@ export default function Home() {
             <div><span className="brand-name">shelf</span><span className="brand-subtitle">YOUR FILMS. YOUR EDITIONS.</span></div>
           </button>
           <div className="header-actions">
-            <Button type="button" variant="ghost" className="settings-button" onClick={() => setDataToolsOpen((value) => !value)} aria-expanded={dataToolsOpen}><Settings /> <span>Settings</span></Button>
+            <Button type="button" variant="ghost" className="settings-button" onClick={() => setDataToolsOpen((value) => !value)} aria-expanded={dataToolsOpen} aria-label="Settings"><Settings /> <span>Settings</span></Button>
             <Button type="button" className="add-title-button" onClick={openBlankEditor}><Plus /> <span>Add title</span></Button>
           </div>
         </div>
@@ -1128,9 +1176,12 @@ export default function Home() {
               <div><p className="eyebrow">{tab === "owned" ? "My collection" : tab === "wanted" ? "My wantlist" : "Reference index"}</p><h1>{tab === "owned" ? "Collected editions" : tab === "wanted" ? "Titles to find" : "Film library"}</h1>{tab === "library" && <p className="results-note">Browse the reference list, then add a specific DVD or Blu-ray edition to your shelf.</p>}</div>
               <div className="results-tools"><span>{records.length} {records.length === 1 ? "title" : "titles"}</span><NativeSelect aria-label="Sort titles" value={sort} onChange={(event) => setSort(event.target.value)}>{sortOptions.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></div>
             </div>
+            <PeopleMatches people={peopleHits} onOpenPerson={openPerson} />
 
             {!hydrated && tab !== "library" ? (
               <div className={view === "grid" ? "cover-grid" : "cover-list"}>{Array.from({ length: 8 }).map((_, index) => <Skeleton key={index} className="catalogue-skeleton" />)}</div>
+            ) : !visibleRecords.length && peopleHits.length ? (
+              <p className="results-note people-only-note">No film titles match. Open a person above to see their films.</p>
             ) : visibleRecords.length ? (
               <>
                 <div className={view === "grid" ? "cover-grid" : "cover-list"}>

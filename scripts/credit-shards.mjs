@@ -26,6 +26,7 @@ function writeJson(file, value) {
   fs.renameSync(`${file}.tmp`, file);
 }
 
+const PEOPLE_INDEX_MIN = 3;
 const ROLE_ORDER = ["Director", "Writer", "Producer", "Cinematography", "Music", "Cast"];
 
 // Builds the people index for the films in the library.
@@ -94,6 +95,10 @@ export function writeCreditShards(library, slim, filmKey) {
     writeJson(path.join(FILMS_DIR, `${shard}.json`), { ...meta, films: filmShards.get(shard) ?? {} });
     writeJson(path.join(PEOPLE_DIR, `${shard}.json`), { ...meta, people: peopleShards.get(shard) ?? {} });
   }
+  // Names for the Library search: everyone with at least 3 films, most films
+  // first. [name, film count]; the app derives the slug from the name.
+  const index = [...people.values()].filter((person) => person.films.size >= PEOPLE_INDEX_MIN).sort((a, b) => b.films.size - a.films.size).map((person) => [person.name, person.films.size]);
+  writeJson(path.join(ROOT, "public", "data", "people-index.json"), index);
   fs.rmSync(LEGACY_PATH, { force: true });
   return { films: [...filmShards.values()].reduce((sum, shard) => sum + Object.keys(shard).length, 0), people: people.size };
 }

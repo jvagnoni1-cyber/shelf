@@ -63,6 +63,9 @@ test("older films and proper cinema releases count as on disc; streaming premier
   assert.equal(likelyOnDisc(dates([3, "2025-11-07"], [4, "2025-11-21"]), 2025), false, "Train Dreams: two weeks in cinemas, then Netflix");
   assert.equal(likelyOnDisc(dates([4, "2025-02-14"]), 2025), false, "straight to streaming");
   assert.equal(likelyOnDisc(dates([4, "2025-02-14"], [5, "2025-06-01"]), 2025), true, "a disc release wins");
+  const now = Date.parse("2026-12-20T00:00:00Z");
+  assert.equal(likelyOnDisc(dates([3, "2026-12-15"]), 2026, now), false, "still in cinemas");
+  assert.equal(likelyOnDisc(dates([3, "2026-08-01"]), 2026, now), true, "out long enough to be on disc");
 });
 
 test("the library has no repeated films, every expansion poster is bundled, and no streaming-only films", async () => {

@@ -29,6 +29,10 @@ export function startPwa() {
   const early = window as ShelfWindow;
   installPrompt = early.__shelfInstallPrompt ?? null;
   installed = Boolean(early.__shelfInstalled);
+  // Everything is stored on this device, so ask the browser not to clear it
+  // when space runs low. Only from the installed app, where Chrome grants it
+  // without a prompt.
+  if (window.matchMedia?.("(display-mode: standalone)").matches) void navigator.storage?.persist?.().catch(() => undefined);
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     installPrompt = event as InstallPromptEvent;

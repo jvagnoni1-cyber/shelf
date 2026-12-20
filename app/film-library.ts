@@ -11634,6 +11634,9 @@ for (const film of expansionThree as FilmReference[]) {
   uniqueFilms.set(existing ? `${key}::${film.year}` : key, film);
 }
 
+// One name per genre in the filters.
+const GENRE_ALIASES: Record<string, string> = { "Science Fiction": "Sci-Fi", Historical: "History", Biography: "History", Sports: "Sport", Suspense: "Thriller" };
+
 // Streaming-only films (no disc release) from the original list. The library
 // holds films you can own on disc.
 const STREAMING_ONLY = new Set([
@@ -11655,5 +11658,6 @@ export const FILM_LIBRARY = Array.from(uniqueFilms.values()).filter((film) => {
   return !(key in FILM_KEY_ALIASES) && !STREAMING_ONLY.has(key);
 }).map((film) => ({
   ...film,
+  genre: GENRE_ALIASES[film.genre] ?? film.genre,
   artworkUrl: film.artworkUrl || (additionalCovers as Record<string, string>)[`${film.title}::${film.year}`],
 }));

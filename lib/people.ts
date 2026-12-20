@@ -200,8 +200,10 @@ export function getCredits(key: string): FilmCredits | undefined {
   return filmCredits.get(key);
 }
 
-export function filmPeople(key: string) {
-  const film = filmsByKey.get(key);
+// fallback describes a film that is not in the library (an edition typed in
+// by hand), so its page can still open.
+export function filmPeople(key: string, fallback?: FilmReference) {
+  const film: LibraryFilm | undefined = filmsByKey.get(key) ?? (fallback ? { ...fallback, key } : undefined);
   if (!film) return null;
   const credits = filmCredits.get(key);
   const directors = splitDirectors(film.director).map((name) => ({ name, slug: slugify(name) }));
@@ -239,4 +241,42 @@ export function similarFilms(key: string, limit = 12): LibraryFilm[] {
     .sort((a, b) => b.score - a.score || a.gap - b.gap || a.film.title.localeCompare(b.film.title))
     .slice(0, limit)
     .map((entry) => entry.film);
+}
+
+// Library search for people: a list of everyone with at least 3 films,
+// fetched the first time someone searches.
+type PersonHit = { slug: string; name: string; films: number };
+let peopleIndex: { slug: string; name: string; films: number; search: string }[] | null = null;
+let peopleIndexRequest: Promise<void> | null = null;
+
+export function loadPeopleIndex(): Promise<void> {
+  if (peopleIndex) return Promise.resolve();
+  if (!peopleIndexRequest) {
+    peopleIndexRequest = fetch("/data/people-index.json")
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`people-index ${response.status}`))))
+      .then((rows: [string, number][]) => {
+        peopleIndex = rows.map(([name, films]) => ({ slug: slugify(name), name, films, search: ` ${slugify(name).replace(/-/g, " ")}` }));
+      })
+      .catch(() => {
+        peopleIndexRequest = null;
+      });
+  }
+  return peopleIndexRequest;
+}
+
+export function hasPeopleIndex() {
+  return peopleIndex !== null;
+}
+
+// People whose name has a word starting with the search ("statham" finds
+// Jason Statham), most films first.
+export function searchPeople(query: string, limit = 8): PersonHit[] {
+  const needle = slugify(query).replace(/-/g, " ");
+  if (!peopleIndex || needle.length < 3) return [];
+  const hits: PersonHit[] = [];
+  for (const person of peopleIndex) {
+    if (person.search.includes(` ${needle}`)) hits.push({ slug: person.slug, name: person.name, films: person.films });
+    if (hits.length >= limit) break;
+  }
+  return hits;
 }

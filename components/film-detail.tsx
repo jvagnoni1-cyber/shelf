@@ -47,7 +47,10 @@ export function FilmDetail({
   renderPoster: (film: PosterFilm) => ReactNode;
 }) {
   const creditsLoaded = useFilmCredits(filmId);
-  const details = filmPeople(filmId);
+  const editions = items.filter((item) => filmKey(item.title, item.year) === filmId);
+  // A film typed in by hand is not in the library: build its page from the edition.
+  const own = editions[0];
+  const details = filmPeople(filmId, own ? { title: own.title, year: own.year ?? 0, director: own.director || "", genre: own.genre || "", artworkUrl: own.cover || own.artworkUrl } : undefined);
   if (!details) return <DetailMissing onBack={onBack} />;
 
   const { film, directors, cast, crew } = details;
@@ -55,7 +58,6 @@ export function FilmDetail({
   // The library's own poster first, then the bundled alternates.
   const posterChoices = [film.artworkUrl, ...posterVariants(filmId)].filter((path): path is string => Boolean(path?.startsWith("/posters/")));
   const activePoster = chosenPoster && posterChoices.includes(chosenPoster) ? chosenPoster : posterChoices[0];
-  const editions = items.filter((item) => filmKey(item.title, item.year) === filmId);
   const similar = similarFilms(filmId, 12);
   const crewGroups = ROLE_ORDER.filter((role) => role !== "Director" && role !== "Cast")
     .map((role) => ({ role, members: crew.filter((member) => member.role === role) }))
