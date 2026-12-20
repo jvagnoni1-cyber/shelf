@@ -178,7 +178,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.22";
+const APP_VERSION = "12.23";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -1526,7 +1526,8 @@ export default function Home() {
                 <h1 id="wall-title">Pull one off the&nbsp;shelf.</h1>
                 <p>Catalogue every disc you own, put your ten favourites on display and see what your collection is worth.</p>
                 <div className="wall-actions">
-                  <button type="button" className="wall-action primary" onClick={openProfile}><UserRound aria-hidden="true" /> My profile</button>
+                  <button type="button" className="wall-action primary" onClick={openShelf}><LibraryIcon aria-hidden="true" /> Visit my shelf</button>
+                  <button type="button" className="wall-action" onClick={openProfile}><UserRound aria-hidden="true" /> My profile</button>
                   <button type="button" className="wall-action" onClick={() => changeTab("library")}><LibraryBig aria-hidden="true" /> Browse the library</button>
                   {account.configured && !account.user && <button type="button" className="wall-action" onClick={openSettings}>Sign in</button>}
                 </div>

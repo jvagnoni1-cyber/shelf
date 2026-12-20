@@ -264,3 +264,10 @@ Do not replace posters with person/director images. Future poster matching shoul
 - **Logos**: Worker route `/api/logo?title=&year=` (`worker/logo.ts`) finds the film on TMDB (same title, year ±1), picks a wide English/textless PNG logo and serves it from Shelf's own domain, edge-cached 30 days; the service worker keeps them in `shelf-logos-v1` for offline. Needs the Worker secret **`TMDB_API_KEY`** (Cloudflare → Workers → shelf → Settings → Variables and Secrets; v3 key or v4 token). Without it `/api/logo?status=1` says `configured: false` and Original spines use text. Locally, workerd cannot resolve DNS in the cloud sandbox, so the handler was tested under Node and in Playwright through `page.route` (scratchpad `spines.mjs`).
 - Font: Oswald (OFL) bundled in `public/fonts`. Use `cqw`/`cqh` (not `cqi`/`cqb`) inside vertical text: logical container units follow the element's writing mode.
 - Known limits: a single 30+ letter word, or a very long title on a phone in Archive, still ends in an ellipsis at the 6px minimum size.
+
+## v12.23 — cleaner cases, one tap to the shelf
+
+- Owner compared 12.22 with reference spines and found it "not quite as clean". Cases are now one black case with no coloured rims; the format shows only in a glossy cap at the top (Blu-ray: disc mark + "Blu-ray" / DISC in blue; DVD / VIDEO and 4K / ULTRA HD in black). Heights are closer (Blu-ray/4K 94%, Steelbook 95%, Criterion 96% of a DVD) so the shelf reads as one line. Reflections are a soft edge highlight only. Titles are bold Oswald capitals.
+- Cinematic: the poster shows clearly at the top; the title sits low over a dark fade. Filmstrip: matte black, centred title, a framed picture (zoomed on the upper part of the poster) at the foot. Collection shelves have 4px gaps.
+- Home: "Visit my shelf" is now the first button in the hero (My profile beside it).
+- Side-by-side check with the owner's reference films: scratchpad `ref.mjs`.

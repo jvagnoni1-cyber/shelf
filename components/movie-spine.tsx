@@ -42,8 +42,9 @@ type Disc = "dvd" | "bluray" | "uhd" | "plain";
 type Shell = Disc | "steel" | "criterion";
 export type CaseInfo = { disc: Disc; shell: Shell; boxSet: boolean; ratio: number; thickness: number };
 
-// Heights against a DVD case (the tallest), and thickness against a DVD spine.
-const RATIO: Record<Shell, number> = { dvd: 1, bluray: 0.9, uhd: 0.9, steel: 0.91, criterion: 0.93, plain: 0.95 };
+// Heights against a DVD case (the tallest), kept close so a shelf reads as
+// one clean line; thickness against a DVD spine.
+const RATIO: Record<Shell, number> = { dvd: 1, bluray: 0.94, uhd: 0.94, steel: 0.95, criterion: 0.96, plain: 0.97 };
 const THICKNESS: Record<Shell, number> = { dvd: 1, bluray: 0.9, uhd: 0.92, steel: 0.84, criterion: 0.96, plain: 1 };
 
 export function caseInfo({ format = "", label = "", packaging = "", edition = "", discs = 0 }: Pick<SpineFilm, "format" | "label" | "packaging" | "edition" | "discs">): CaseInfo {
@@ -137,7 +138,7 @@ function SpineTitle({ title, className = "" }: { title: string; className?: stri
 }
 
 const HEADER: Record<Disc, { main: string; sub?: string; short?: string }> = {
-  bluray: { main: "BLU-RAY", short: "BD" },
+  bluray: { main: "Blu-ray", sub: "DISC", short: "BD" },
   uhd: { main: "4K", sub: "ULTRA HD" },
   dvd: { main: "DVD", sub: "VIDEO" },
   plain: { main: "" },
@@ -151,7 +152,7 @@ export function FormatHeader({ info, ink = false }: { info: CaseInfo; ink?: bool
   return (
     <span className={`ms-header hdr-${info.disc}${criterion ? " hdr-criterion" : ""}${ink ? " hdr-ink" : ""}`}>
       {criterion ? <span className="ms-c">C</span> : <>
-        <span className="hdr-main">{text.short ? <><span className="hdr-long">{text.main}</span><span className="hdr-short">{text.short}</span></> : text.main}</span>
+        <span className="hdr-main">{info.disc === "bluray" && <span className="hdr-disc" />}{text.short ? <><span className="hdr-long">{text.main}</span><span className="hdr-short">{text.short}</span></> : text.main}</span>
         {text.sub && <span className="hdr-sub">{text.sub}</span>}
       </>}
     </span>
