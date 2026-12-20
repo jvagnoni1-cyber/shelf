@@ -67,7 +67,8 @@ export async function signIn(email: string, password: string) {
 }
 export async function signOut() {
   const client = await cloud();
-  await client.auth.signOut();
+  // This device only; other phones stay signed in.
+  await client.auth.signOut({ scope: "local" });
 }
 
 export async function getProfile(id: string): Promise<Profile | null> {
@@ -84,7 +85,8 @@ export async function updateProfile(id: string, patch: Partial<Pick<Profile, "di
 }
 export async function searchProfiles(term: string): Promise<Profile[]> {
   const client = await cloud();
-  const clean = term.trim().replace(/[%_\\,()]/g, "");
+  // "_" stays: in a LIKE pattern it matches any one character, including "_".
+  const clean = term.trim().replace(/[%\\,()*:]/g, "");
   if (!clean) return [];
   return ((await must(client.from("profiles").select(PROFILE_COLUMNS).or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`).order("username").limit(20))) ?? []) as Profile[];
 }
