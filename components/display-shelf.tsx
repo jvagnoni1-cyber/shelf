@@ -95,7 +95,9 @@ function Spine({ book, open, onToggle, renderCover }: { book: ShelfBook; open: b
         <span className={`book-spine${isLight(colour) ? " light" : ""}`} aria-hidden="true">
           {style === "criterion" && <span className="spine-criterion-mark">C</span>}
           {BAND_TEXT[style] && <span className="spine-band">{BAND_TEXT[style]}</span>}
+          <span className="spine-rule" />
           <span className="spine-title">{book.title}</span>
+          <span className="spine-rule" />
           {book.year && <span className="spine-year">{book.year}</span>}
         </span>
         <span className="book-cover" aria-hidden={!open}>{renderCover(book)}</span>
@@ -167,5 +169,21 @@ export function DisplayShelf({
         <p className="shelf-hint">{books.length ? "Tap a spine to take it off the shelf." : "Your shelf is empty. Add up to ten films with the Shelf button on any film."}</p>
       )}
     </div>
+  );
+}
+
+// A row of small spines for the Home card that leads to the shelf page.
+function TeaserSpine({ book, index }: { book: ShelfBook; index: number }) {
+  const colour = useCoverColour(book.coverSrc) || "#3a2a1c";
+  return <span className={`teaser-spine${isLight(colour) ? " light" : ""}`} style={{ "--spine": colour, "--h": `${78 + ((index * 7) % 3) * 6}%` } as CSSProperties} />;
+}
+
+export function ShelfTeaserSpines({ books }: { books: ShelfBook[] }) {
+  const empty = Math.max(0, Math.min(SHELF_LIMIT, 7) - books.length);
+  return (
+    <span className="shelf-teaser-spines" aria-hidden="true">
+      {books.map((book, index) => <TeaserSpine key={book.key} book={book} index={index} />)}
+      {Array.from({ length: empty }, (_, index) => <span key={index} className="teaser-spine teaser-spine-empty" style={{ "--h": `${78 + (index % 3) * 6}%` } as CSSProperties} />)}
+    </span>
   );
 }

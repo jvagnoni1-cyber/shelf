@@ -10,6 +10,8 @@ import {
   Film,
   Grid3X3,
   Heart,
+  ArrowRight,
+  ChevronLeft,
   Home as HomeIcon,
   LibraryBig,
   List as ListIcon,
@@ -44,14 +46,15 @@ import { PersonDetail } from "../components/person-detail";
 import { Accession } from "../components/detail-shared";
 import { catalogueNumber, loadCredits, posterVariants } from "../lib/people";
 import { useCredits } from "../lib/use-credits";
-import { DisplayShelf, SHELF_LIMIT, type ShelfBook } from "../components/display-shelf";
+import { DisplayShelf, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list";
-type AppRoute = { kind: "tab" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
+  if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
   if (!match) return { kind: "tab" };
   let value: string;
@@ -63,6 +66,7 @@ function parseRoute(hash: string): AppRoute {
   return match[1] === "film" ? { kind: "film", key: value } : { kind: "person", slug: value };
 }
 type RatingMap = Record<string, number>;
+const HERO_WALL_SIZE = 12;
 
 
 type DraftItem = {
@@ -101,7 +105,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.6";
+const APP_VERSION = "12.7";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -507,6 +511,10 @@ export default function Home() {
     window.location.hash = `/film/${encodeURIComponent(key)}`;
     window.scrollTo({ top: 0 });
   }
+  function openShelf() {
+    window.location.hash = "/shelf";
+    window.scrollTo({ top: 0 });
+  }
   function openPerson(slug: string) {
     window.location.hash = `/person/${encodeURIComponent(slug)}`;
     window.scrollTo({ top: 0 });
@@ -516,8 +524,10 @@ export default function Home() {
     setRoute({ kind: "tab" });
     window.scrollTo({ top: 0 });
   }
-  // Film and person pages belong to the library, so its tab stays lit there.
-  const navTab: ShelfTab = route.kind === "tab" ? tab : "library";
+  // Film and person pages belong to the library, so its tab stays lit there;
+  // the shelf page belongs to Home.
+  const navTab: ShelfTab = route.kind === "tab" ? tab : route.kind === "shelf" ? "home" : "library";
+  const onHome = route.kind === "tab" && tab === "home";
 
   // Register the service worker and listen for installability on first load.
   useEffect(() => { startPwa(); }, []);
@@ -718,13 +728,13 @@ export default function Home() {
     });
   }
   const recentOwned = useMemo(() => [...ownedItems].sort((a, b) => b.addedAt - a.addedAt).slice(0, 6), [ownedItems]);
-  // Posters for the dimmed wall behind the Home headline: Top Four first, then
+  // Posters for the dimmed wall behind the Home headline: shelf films first, then
   // recent additions, only films that already have artwork.
   const heroWall = useMemo(() => {
     const seen = new Set<string>();
     const wall: { key: string; title: string; year?: number; artworkUrl: string }[] = [];
     const add = (key: string, title: string, year: number | undefined, artworkUrl?: string) => {
-      if (!artworkUrl || seen.has(key) || wall.length >= 9) return;
+      if (!artworkUrl || seen.has(key) || wall.length >= HERO_WALL_SIZE) return;
       seen.add(key);
       wall.push({ key, title, year, artworkUrl });
     };
@@ -733,6 +743,13 @@ export default function Home() {
       const key = filmKey(item.title, item.year);
       add(key, item.title, item.year, isUploadedImage(item.artworkUrl) ? item.artworkUrl : libraryArtworkByFilm.get(key));
     });
+    // A new or small collection still gets a full wall, from the film library.
+    const withArt = FILM_LIBRARY.filter((film) => film.artworkUrl);
+    const step = Math.max(1, Math.floor(withArt.length / (HERO_WALL_SIZE * 2)));
+    for (let index = 0; index < withArt.length && wall.length < HERO_WALL_SIZE; index += step) {
+      const film = withArt[index];
+      add(filmKey(film.title, film.year), film.title, film.year || undefined, film.artworkUrl);
+    }
     return wall;
   }, [shelfFilms, ownedItems, libraryArtworkByFilm]);
   const ratedValues = Object.values(ratings);
@@ -967,12 +984,12 @@ export default function Home() {
 
   return (
     <PosterChoiceContext.Provider value={posterChoices}>
-    <div className="site-frame" id="catalogue">
+    <div className={`site-frame${onHome ? " is-home" : ""}${route.kind === "shelf" ? " is-den" : ""}`} id="catalogue">
       <header className="site-header">
         <div className="header-main">
           <button type="button" className="brand-lockup" onClick={() => changeTab("home")} aria-label="Open Shelf home">
             <span className="brand-disc"><Disc3 aria-hidden="true" /></span>
-            <div><span className="brand-name">SHELF</span><span className="brand-subtitle">YOUR FILMS. YOUR EDITIONS.</span></div>
+            <div><span className="brand-name">shelf</span><span className="brand-subtitle">YOUR FILMS. YOUR EDITIONS.</span></div>
           </button>
           <div className="header-actions">
             <Button type="button" variant="ghost" className="settings-button" onClick={() => setDataToolsOpen((value) => !value)} aria-expanded={dataToolsOpen}><Settings /> <span>Settings</span></Button>
@@ -989,7 +1006,24 @@ export default function Home() {
         </Tabs>
       </header>
 
-      <main className={tab === "home" && route.kind === "tab" ? "home-shell" : "catalogue-shell"}>
+      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : "catalogue-shell"}>
+        {route.kind === "shelf" && <section className="den-page" aria-labelledby="den-title">
+          <button type="button" className="den-back" onClick={leaveRoute}><ChevronLeft aria-hidden="true" /> Home</button>
+          <header className="den-header">
+            <h1 id="den-title">My Shelf</h1>
+            <p>Private collection · {shelfBooks.length} of {SHELF_LIMIT} on display</p>
+          </header>
+          {profileMessage && <p className="profile-message" role="status">{profileMessage}</p>}
+          <DisplayShelf
+            books={shelfBooks}
+            onOpenFilm={openFilm}
+            onRemove={toggleShelf}
+            onMove={moveOnShelf}
+            onBrowse={() => changeTab("library")}
+            renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
+          />
+          {shelfBooks.length > 0 && <p className="den-note">Add a film with the Shelf button on its page. An edition you own shows its own cover.</p>}
+        </section>}
         {route.kind === "film" && <FilmDetail
           filmId={route.key}
           items={items}
@@ -1021,46 +1055,45 @@ export default function Home() {
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
         {dataToolsOpen && <section className="backup-panel settings-panel" aria-label="App settings, backup and restore">
-          <div><p className="eyebrow">App &amp; data</p><strong>Keep your shelf safe</strong><p>Your collection, ratings and Top Four are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
+          <div><p className="eyebrow">App &amp; data</p><strong>Keep your shelf safe</strong><p>Your collection, ratings and shelf are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
           <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button><Button variant="outline" onClick={() => exportCollection("owned")} disabled={!ownedItems.length}><Download /> Export collection</Button><Button variant="outline" onClick={() => exportCollection("wanted")} disabled={!wantedItems.length}><Download /> Export wantlist</Button></div>
           <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
-          <p className="results-note">Backup includes both lists, editions, ratings, Top Four, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
+          <p className="results-note">Backup includes both lists, editions, ratings, your shelf, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
           <p className="app-version">Shelf version {APP_VERSION}</p>
           {backupMessage && <p role="status">{backupMessage}</p>}
         </section>}
         {tab === "home" ? (
-          <div className="profile-page">
-            <section className="profile-hero">
-              {heroWall.length >= 3 && <div className="hero-wall" aria-hidden="true">{heroWall.map((film) => <div key={film.key} className="hero-wall-poster"><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></div>)}</div>}
-              <div>
-                <p className="eyebrow">My Shelf</p>
-                <h1>Your films, in your order.</h1>
-                <p>Rate what you have seen, shape your Top Four and keep the physical editions that matter to you.</p>
-              </div>
-              <div className="profile-stats" aria-label="Shelf summary">
-                <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
-                <div><strong>{wantedItems.length}</strong><span>Wanted</span></div>
-                <div><strong>{ratedValues.length}</strong><span>Rated</span></div>
-                <div><strong>{personalAverage ? personalAverage.toFixed(1) : "—"}</strong><span>Average</span></div>
+          <div className="profile-page wall-home">
+            <section className="wall-hero" aria-labelledby="wall-title">
+              <div className="wall-grid">{heroWall.map((film) => <button type="button" key={film.key} className="wall-poster" onClick={() => openFilm(film.key)} aria-label={`Open ${film.title}`} tabIndex={-1}><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>)}</div>
+              <div className="wall-fade" aria-hidden="true" />
+              <div className="wall-copy">
+                <h1 id="wall-title">Everything you own, wall&nbsp;to&nbsp;wall.</h1>
+                <p>Tap a poster to open it. Your favourite ten live on your shelf.</p>
+                <div className="profile-stats wall-stats" aria-label="Shelf summary">
+                  <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
+                  <div><strong>{wantedItems.length}</strong><span>Wanted</span></div>
+                  <div><strong>{ratedValues.length}</strong><span>Rated</span></div>
+                  <div><strong>{personalAverage ? personalAverage.toFixed(1) : "—"}</strong><span>Average</span></div>
+                </div>
               </div>
             </section>
 
-            <section className="home-section favourites-section">
-              <div className="home-section-heading"><div><p className="eyebrow">On display</p><h2>Your shelf</h2></div><button type="button" onClick={() => changeTab("library")}>Browse films</button></div>
-              <p className="section-intro">Up to {SHELF_LIMIT} films, spines out. Add one with the Shelf button on any film; an edition you own shows its own cover.</p>
-              {profileMessage && <p className="profile-message" role="status">{profileMessage}</p>}
-              <DisplayShelf
-                books={shelfBooks}
-                onOpenFilm={openFilm}
-                onRemove={toggleShelf}
-                onMove={moveOnShelf}
-                onBrowse={() => changeTab("library")}
-                renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
-              />
+            <section className="home-section">
+              <button type="button" className="shelf-teaser" onClick={openShelf}>
+                <span className="shelf-teaser-glow" aria-hidden="true" />
+                <ShelfTeaserSpines books={shelfBooks} />
+                <span className="shelf-teaser-text">
+                  <span className="shelf-teaser-kicker">Private collection</span>
+                  <span className="shelf-teaser-title">Visit my shelf</span>
+                  <span className="shelf-teaser-meta">{shelfBooks.length ? `${shelfBooks.length} of ${SHELF_LIMIT} on display` : "Choose up to ten films to display"}</span>
+                </span>
+                <ArrowRight className="shelf-teaser-arrow" aria-hidden="true" />
+              </button>
             </section>
 
             <section className="home-section recent-section">
-              <div className="home-section-heading"><div><p className="eyebrow">On your shelf</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
+              <div className="home-section-heading"><div><p className="eyebrow">In your collection</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
               {recentOwned.length ? <div className="recent-grid">{recentOwned.map((item) => {
                 const key = filmKey(item.title, item.year);
                 return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} cover={item.cover} rating={ratings[key] || 0} favourite={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleShelf(key)} onOpen={() => openFilm(key)} />;

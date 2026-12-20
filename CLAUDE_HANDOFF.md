@@ -148,3 +148,10 @@ Do not replace posters with person/director images. Future poster matching shoul
 - 12.3: alternate posters skip look-alikes (fingerprint plus crops in `scripts/bundle-posters.mjs`).
 - 12.4: person pages list each film once with all roles; eight films listed twice are merged via `FILM_KEY_ALIASES` in `lib/film-keys.ts` (saved data under the old keys is carried over on load and restore).
 - 12.5: Home shows a display shelf (`components/display-shelf.tsx`) of up to ten films, replacing Top Four. Spines take the cover's colour and a band for the owned edition (Criterion mark, Blu-ray, 4K, DVD); tapping one slides it out and turns it to show the cover. Each edition can pick its cover from the film's bundled posters (`DiscItem.cover`); an uploaded image still wins. Backups include `shelf` and still write `topFour`.
+
+## v12.7 — Poster wall look and the shelf page
+
+- Overall look follows the "Poster Wall" option: near-black (#050505), white accent, heavy tight sans headings and a floating pill menu bar on phones (labels kept for screen readers).
+- Home: a full-bleed wall of 12 posters (shelf films, then recent additions, then films from the library), the headline, the stats, then a "Visit my shelf" card, then Recently added.
+- The shelf now has its own page at `#/shelf` (route kind `shelf`), styled as "The Den": walnut, brass, lamp glow, DM Serif Display spine titles. The font is bundled in `public/fonts` (OFL), so there are no outside requests.
+- No storage changes: same keys, backup still version 2.
