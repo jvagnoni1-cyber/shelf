@@ -304,3 +304,10 @@ Do not replace posters with person/director images. Future poster matching shoul
 
 - The owner's installed app was stuck on 12.25 after the workers.dev subdomain changed: the old address no longer answers, and Update said "You're offline" for any failure. Update now says Shelf couldn't reach its website (and to open the new link) when the device is online, and keeps the offline message only when it really is offline.
 - Note: localStorage and IndexedDB belong to an address. An app installed from the old address keeps its data there; to carry it over, sign in (sync) or use Settings → Download backup in the old app, then Restore backup in the new one.
+
+## v12.30 — install bar for everyone
+
+- Owner: "I click the link but it takes me straight to the site. This needs to be super easy for anyone." Installing was only in Settings.
+- `InstallBanner` (components/install-app-button.tsx) shows "Get the Shelf app · Install" on every page when Shelf is open in a browser tab (never inside the installed app, never on browsers that cannot install). Where the browser gives an install event (Android Chrome/Edge, desktop Chrome) one tap opens the browser's own install prompt; elsewhere (iPhone, Samsung, Firefox Android, in-app browsers) it opens the step-by-step dialog, which is now a shared `InstallHelpDialog`. "Not now" hides it for 7 days (new key `disc-archive:install-banner:v1`).
+- A link ending in `/?install` always shows the bar and, where one tap is not possible, opens the steps straight away: the link to send friends.
+- Hidden while the editor or scanner is open. Checked: Android (prompt fires, bar goes), iPhone (steps), Instagram in-app (open-in-browser steps + copy link), desktop; axe clean at 390 and 1280.

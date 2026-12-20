@@ -38,7 +38,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { InstallAppButton } from "@/components/install-app-button";
+import { InstallAppButton, InstallBanner } from "@/components/install-app-button";
 import { startPwa } from "@/lib/pwa";
 import { browserImageStore, packItems, referencedImages, unpackItems } from "@/lib/image-store";
 import { FEATURED_FILMS, FILM_LIBRARY, type FilmReference } from "./film-library";
@@ -184,7 +184,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.29";
+const APP_VERSION = "12.30";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -1692,6 +1692,8 @@ export default function Home() {
         </>)}
         </>}
       </main>
+
+      <InstallBanner hidden={editorOpen || scanOpen} />
 
       <nav className="mobile-bottom-nav" aria-label="Primary navigation">
         <button type="button" className={navTab === "home" ? "active" : ""} aria-current={navTab === "home" ? "page" : undefined} onClick={() => changeTab("home")}><HomeIcon /><span>Home</span></button>

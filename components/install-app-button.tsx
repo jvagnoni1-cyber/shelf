@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Disc3, Download, Ellipsis, EllipsisVertical, Menu, RefreshCw, Share, SquarePlus } from "lucide-react";
+import { Check, Copy, Disc3, Download, Ellipsis, EllipsisVertical, Menu, RefreshCw, Share, SquarePlus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,6 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [platform, setPlatform] = useState<InstallPlatform>("unsupported");
   const [edge, setEdge] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [updateReady, setUpdateReady] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -78,16 +77,6 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
     if (choice.outcome === "accepted") setInstalled(true);
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.origin + "/");
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
-    }
-  }
-
   async function checkForUpdate() {
     if (updateReady && registration?.waiting) {
       navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload(), { once: true });
@@ -119,24 +108,108 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
       {!installed && <Button type="button" variant="outline" className="install-app-button" onClick={installApp} aria-label={installPrompt ? "Install Shelf as an app" : "How to install Shelf as an app"}>
         <Download aria-hidden="true" /> <span>{installPrompt ? "Install app" : "How to install"}</span>
       </Button>}
-      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
-        <DialogContent className="install-dialog">
-          <DialogHeader className="install-dialog-heading">
-            <span className="install-dialog-icon"><Disc3 aria-hidden="true" /></span>
-            <div>
-              <DialogTitle>Add Shelf to your home screen</DialogTitle>
-              <DialogDescription>This is done from your browser, not from inside Shelf. It takes a few seconds.</DialogDescription>
-            </div>
-          </DialogHeader>
-          <InstallSteps platform={platform} edge={edge} />
-          {(platform === "ios-other" || platform === "in-app" || platform === "unsupported") && (
-            <Button type="button" variant="outline" className="install-copy-link" onClick={copyLink}>
-              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />} <span>{copied ? "Link copied" : "Copy Shelf’s link"}</span>
-            </Button>
-          )}
-          <DialogFooter showCloseButton />
-        </DialogContent>
-      </Dialog>
+      <InstallHelpDialog open={helpOpen} onOpenChange={setHelpOpen} platform={platform} edge={edge} />
+    </>
+  );
+}
+
+function InstallHelpDialog({ open, onOpenChange, platform, edge }: { open: boolean; onOpenChange: (open: boolean) => void; platform: InstallPlatform; edge: boolean }) {
+  const [copied, setCopied] = useState(false);
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.origin + "/");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="install-dialog">
+        <DialogHeader className="install-dialog-heading">
+          <span className="install-dialog-icon"><Disc3 aria-hidden="true" /></span>
+          <div>
+            <DialogTitle>Add Shelf to your home screen</DialogTitle>
+            <DialogDescription>{platform === "in-app" ? "First open this page in your phone’s own browser. It takes a few seconds." : "Free, no app store needed. It takes a few seconds."}</DialogDescription>
+          </div>
+        </DialogHeader>
+        <InstallSteps platform={platform} edge={edge} />
+        {(platform === "ios-other" || platform === "in-app" || platform === "unsupported") && (
+          <Button type="button" variant="outline" className="install-copy-link" onClick={copyLink}>
+            {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />} <span>{copied ? "Link copied" : "Copy Shelf’s link"}</span>
+          </Button>
+        )}
+        <DialogFooter showCloseButton />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// New key (12.30): when the visitor last chose "Not now" on the install bar.
+const BANNER_KEY = "disc-archive:install-banner:v1";
+const BANNER_QUIET_DAYS = 7;
+
+/** A bar on every page for visitors using Shelf in a browser tab: one tap
+ * installs where the browser allows it (Android Chrome, Edge, desktop
+ * Chrome), and shows the steps everywhere else (iPhone, Samsung, in-app
+ * browsers). Hidden inside the installed app. */
+export function InstallBanner({ hidden = false }: { hidden?: boolean }) {
+  const [show, setShow] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [platform, setPlatform] = useState<InstallPlatform>("unsupported");
+  const [edge, setEdge] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  useEffect(() => {
+    const userAgent = window.navigator.userAgent;
+    const kind = detectInstallPlatform(userAgent, window.navigator.maxTouchPoints);
+    let quietUntil = 0;
+    try { quietUntil = Number(localStorage.getItem(BANNER_KEY)) || 0; } catch { /* storage blocked */ }
+    // A link opened with ?install shows the bar even after "Not now".
+    const asked = new URLSearchParams(window.location.search).has("install");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state once on mount
+    setPlatform(kind);
+    setEdge(isEdge(userAgent));
+    startPwa();
+    const sync = () => {
+      setInstallPrompt(getInstallPrompt());
+      const done = appIsInstalled() || wasInstalled();
+      // Firefox on a computer cannot install at all: no bar there.
+      setShow(!done && kind !== "unsupported" && (asked || Date.now() > quietUntil));
+      if (done) setHelpOpen(false);
+    };
+    sync();
+    if (asked && kind !== "android-chrome" && kind !== "desktop-chromium" && !appIsInstalled()) setHelpOpen(true);
+    return subscribePwa(sync);
+  }, []);
+
+  async function install() {
+    const prompt = installPrompt;
+    if (!prompt) {
+      setHelpOpen(true);
+      return;
+    }
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    clearInstallPrompt();
+    if (choice.outcome === "accepted") setShow(false);
+  }
+
+  function notNow() {
+    try { localStorage.setItem(BANNER_KEY, String(Date.now() + BANNER_QUIET_DAYS * 86400000)); } catch { /* storage blocked */ }
+    setShow(false);
+  }
+
+  return (
+    <>
+      {show && !hidden && <aside className="install-banner" aria-label="Get the Shelf app">
+        <span className="install-banner-icon" aria-hidden="true"><Disc3 /></span>
+        <p><strong>Get the Shelf app</strong><span>{platform === "in-app" ? "Open in your browser to install" : "Free · on your home screen · works offline"}</span></p>
+        <Button type="button" className="install-banner-go" onClick={install}><Download aria-hidden="true" /> Install</Button>
+        <button type="button" className="install-banner-close" onClick={notNow} aria-label="Not now"><X aria-hidden="true" /></button>
+      </aside>}
+      <InstallHelpDialog open={helpOpen} onOpenChange={setHelpOpen} platform={platform} edge={edge} />
     </>
   );
 }
@@ -181,7 +254,7 @@ function InstallSteps({ platform, edge }: { platform: InstallPlatform; edge: boo
         steps={[
           <>You’re in a browser built into another app, which can’t add Shelf to your home screen.</>,
           <>Tap that app’s <Key><Ellipsis aria-hidden="true" /></Key> menu and choose <strong>Open in browser</strong> (or <strong>Open in Safari</strong>). Or copy the link below and paste it into Safari or Chrome.</>,
-          <>Then open Settings in Shelf there and tap <strong>How to install</strong> again.</>,
+          <>Shelf opens there with a <strong>Get the Shelf app</strong> bar. Tap it and follow the steps.</>,
         ]}
       />;
     case "samsung":
@@ -230,7 +303,7 @@ function InstallSteps({ platform, edge }: { platform: InstallPlatform; edge: boo
       return <Steps steps={[
         <>This browser can’t install web apps.</>,
         <>Copy the link below and open it in <strong>Chrome</strong> or <strong>Edge</strong> (on a phone: <strong>Safari</strong> on iPhone, <strong>Chrome</strong> on Android).</>,
-        <>Then open Settings in Shelf and tap <strong>How to install</strong>.</>,
+        <>Shelf opens there with a <strong>Get the Shelf app</strong> bar. Tap it and follow the steps.</>,
       ]} />;
   }
 }
