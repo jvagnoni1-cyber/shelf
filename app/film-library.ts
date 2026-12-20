@@ -11661,3 +11661,8 @@ export const FILM_LIBRARY = Array.from(uniqueFilms.values()).filter((film) => {
   genre: GENRE_ALIASES[film.genre] ?? film.genre,
   artworkUrl: film.artworkUrl || (additionalCovers as Record<string, string>)[`${film.title}::${film.year}`],
 }));
+
+// The hand-picked core of the library (the original list), used for Home's
+// daily picks so they lean to well-known films rather than the long tail.
+const ORIGINAL_KEYS = new Set(ORIGINAL_FILM_LIBRARY.map((film) => rawFilmKey(film.title, film.year)));
+export const FEATURED_FILMS = FILM_LIBRARY.filter((film) => film.artworkUrl && ORIGINAL_KEYS.has(rawFilmKey(film.title, film.year)));

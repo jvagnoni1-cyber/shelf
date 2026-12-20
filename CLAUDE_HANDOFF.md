@@ -229,3 +229,11 @@ Do not replace posters with person/director images. Future poster matching shoul
 - New collection sorts: Director (then year), Year oldest/newest, Format.
 - The view buttons are now shown on phones too (they were hidden under 700px).
 - `useCoverColour` and `isLight` are exported from `display-shelf.tsx` for the spines.
+
+## v12.19 — Home and Profile split
+
+- **Home** (`tab === "home"`) is now the intro to the site, ready for accounts: the drifting poster wall and headline with "My profile" and "Browse the library" buttons, three feature cards (Collection, Shelf, Value) and "Today's picks", 12 films from `FEATURED_FILMS` (the original hand-picked library list, exported from `app/film-library.ts`) chosen by the day number (`pickDay`, set in the load effect to avoid a hydration mismatch).
+- **Profile** is a new route `#/profile` (`AppRoute` kind "profile", `openProfile`), reached from the avatar button in the header. It holds what Home used to: avatar + name ("Collecting since …" from the earliest `addedAt`), the four figures (Collected / Wanted / Avg rating / Worth, the first, second and fourth link on), "On my shelf" (top-ten posters, like Letterboxd favourites; the shelf teaser when empty), the collection value card, "My collection at a glance" (`ShelfStats` over every owned edition) and Recently added.
+- The name is optional and local: new key `disc-archive:profile:v1` = `{ name }` (40 characters). Initials show in the avatar; without a name a person icon shows.
+- The shelf page's back button and the value page's Back now return to the profile. No nav tab is lit on profile, shelf, value or settings; film and person pages still light Film Library.
+- When accounts arrive, this route becomes `/@username` and Home gains the news and friends feed.

@@ -13,6 +13,8 @@ import {
   ChevronLeft,
   Home as HomeIcon,
   Library as LibraryIcon,
+  Sparkles,
+  UserRound,
   LibraryBig,
   List as ListIcon,
   Pencil,
@@ -38,7 +40,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { InstallAppButton } from "@/components/install-app-button";
 import { startPwa } from "@/lib/pwa";
 import { browserImageStore, packItems, referencedImages, unpackItems } from "@/lib/image-store";
-import { FILM_LIBRARY, type FilmReference } from "./film-library";
+import { FEATURED_FILMS, FILM_LIBRARY, type FilmReference } from "./film-library";
 import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
 import { FilmDetail } from "../components/film-detail";
@@ -56,10 +58,11 @@ import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
+  if (/^#\/profile\/?$/.test(hash)) return { kind: "profile" };
   if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
   if (/^#\/value\/?$/.test(hash)) return { kind: "value" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
@@ -163,8 +166,9 @@ const SHELF_THEMES = [["den", "The Den"], ["gallery", "Gallery"], ["noir", "Noir
 type ShelfTheme = (typeof SHELF_THEMES)[number][0];
 const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(([id]) => id === value);
 const BOOKENDS_KEY = "disc-archive:bookends:v1";
+const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.18";
+const APP_VERSION = "12.19";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -613,6 +617,10 @@ export default function Home() {
     window.location.hash = `/film/${encodeURIComponent(key)}`;
     window.scrollTo({ top: 0 });
   }
+  function openProfile() {
+    window.location.hash = "/profile";
+    window.scrollTo({ top: 0 });
+  }
   function openShelf() {
     window.location.hash = "/shelf";
     window.scrollTo({ top: 0 });
@@ -635,9 +643,9 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   }
   // Film and person pages belong to the library, so its tab stays lit there;
-  // the shelf page belongs to Home.
-  // No tab is lit on the settings page, so any tab leads back out of it.
-  const navTab: ShelfTab | "" = route.kind === "settings" ? "" : route.kind === "tab" ? tab : route.kind === "shelf" ? "home" : route.kind === "value" ? "owned" : "library";
+  // the profile, shelf and value pages belong to the profile button.
+  // No tab is lit on those or the settings page, so any tab leads back out.
+  const navTab: ShelfTab | "" = route.kind === "tab" ? tab : route.kind === "film" || route.kind === "person" ? "library" : "";
   const onHome = route.kind === "tab" && tab === "home";
 
   // Register the service worker and listen for installability on first load.
@@ -664,10 +672,12 @@ export default function Home() {
       } else savedSnapshot.current = "[]";
       canSave.current = true;
       setShowSpending(localStorage.getItem(SPENDING_KEY) === "1");
+      setPickDay(Math.floor(Date.now() / 86400000));
       const storedTheme = localStorage.getItem(SHELF_THEME_KEY);
       // Video Store (12.16) became Neon Room in 12.17.
       if (storedTheme === "video") setShelfTheme("neon");
       else if (isShelfTheme(storedTheme)) setShelfTheme(storedTheme);
+      try { const storedProfile: unknown = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null"); if (storedProfile && typeof storedProfile === "object" && typeof (storedProfile as { name?: unknown }).name === "string") setProfileName((storedProfile as { name: string }).name.slice(0, 40)); } catch { /* Keep the default profile. */ }
       try { setBookends(bookendSettingsFrom(JSON.parse(localStorage.getItem(BOOKENDS_KEY) || "null"))); } catch { /* Keep the default bookends. */ }
       const storedView = localStorage.getItem(VIEW_KEY);
       if (storedView === "list" || storedView === "grid" || storedView === "shelves") setView(storedView);
@@ -889,6 +899,36 @@ export default function Home() {
       return next;
     });
   }
+  const [profileName, setProfileName] = useState("");
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  function saveProfileName(name: string) {
+    const clean = name.trim().slice(0, 40);
+    setProfileName(clean);
+    setEditingName(false);
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: clean })); } catch { /* Optional preference. */ }
+  }
+  const profileInitials = profileName.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("");
+  const collectorSince = useMemo(() => {
+    const first = Math.min(...ownedItems.map((item) => item.addedAt || Infinity));
+    return Number.isFinite(first) ? monthFormat.format(first) : "";
+  }, [ownedItems]);
+  const collectionBooks = useMemo(() => ownedItems.map((item) => ({ key: item.id, title: item.title, year: item.year, coverSrc: "", format: item.format, label: item.label })), [ownedItems]);
+  // A dozen films from the library for Home, changing each day.
+  const [pickDay, setPickDay] = useState(0);
+  const libraryPicks = useMemo(() => {
+    const withArt = FEATURED_FILMS;
+    if (!withArt.length) return [];
+    const picks: FilmReference[] = [];
+    const seen = new Set<number>();
+    for (let n = 1; picks.length < 12 && n < 200; n++) {
+      const index = Math.abs((pickDay * 7919 + n * 104729) % withArt.length);
+      if (seen.has(index)) continue;
+      seen.add(index);
+      picks.push(withArt[index]);
+    }
+    return picks;
+  }, [pickDay]);
   const recentOwned = useMemo(() => [...ownedItems].sort((a, b) => b.addedAt - a.addedAt).slice(0, 6), [ownedItems]);
   // Posters for the dimmed wall behind the Home headline: shelf films first, then
   // recent additions, only films that already have artwork.
@@ -1191,6 +1231,7 @@ export default function Home() {
             <div><span className="brand-name">shelf</span><span className="sr-only"> home</span><span className="brand-subtitle" aria-hidden="true">YOUR FILMS. YOUR EDITIONS.</span></div>
           </button>
           <div className="header-actions">
+            <Button type="button" variant="ghost" className="profile-button" onClick={openProfile} aria-current={route.kind === "profile" ? "page" : undefined}><span className="profile-avatar" aria-hidden="true">{profileInitials || <UserRound />}</span> <span className="profile-button-label">Profile</span></Button>
             <Button type="button" variant="ghost" className="settings-button" onClick={() => (route.kind === "settings" ? leaveRoute() : openSettings())} aria-current={route.kind === "settings" ? "page" : undefined} aria-label="Settings"><Settings /> <span>Settings</span></Button>
             <Button type="button" className="add-title-button" onClick={openBlankEditor}><Plus /> <span>Add title</span></Button>
           </div>
@@ -1207,7 +1248,7 @@ export default function Home() {
 
       <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : route.kind === "value" ? "catalogue-shell value-shell" : "catalogue-shell"}>
         {route.kind === "shelf" && <section className="den-page" aria-labelledby="den-title">
-          <button type="button" className="den-back" onClick={leaveRoute}><ChevronLeft aria-hidden="true" /> Home</button>
+          <button type="button" className="den-back" onClick={openProfile}><ChevronLeft aria-hidden="true" /> Profile</button>
           <header className="den-header">
             <h1 id="den-title">My Shelf</h1>
             <p>Private collection · {shelfBooks.length} of {SHELF_LIMIT} on display</p>
@@ -1288,7 +1329,7 @@ export default function Home() {
           value={collectionValue}
           showSpending={showSpending}
           onToggleSpending={toggleSpending}
-          onBack={leaveRoute}
+          onBack={openProfile}
           onEdit={openItemEditor}
           renderCover={(item) => <CoverImage title={item.title} year={item.year} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(filmKey(item.title, item.year))} cover={item.cover} />}
         />}
@@ -1313,39 +1354,40 @@ export default function Home() {
             <div className="backup-actions"><Button variant="outline" onClick={() => exportCollection("owned")} disabled={!ownedItems.length}><Download /> Export collection</Button><Button variant="outline" onClick={() => exportCollection("wanted")} disabled={!wantedItems.length}><Download /> Export wantlist</Button></div>
           </section>
         </section>}
-        {route.kind === "tab" && <>
-        {storageError && <p role="alert" className="data-warning">{storageError}</p>}
-        {tab === "home" ? (
-          <div className="profile-page wall-home">
-            <section className="wall-hero" aria-labelledby="wall-title">
-              <div className="wall-grid" style={{ "--wall-rows": Math.ceil(heroWall.length / 6) } as CSSProperties}>
-                {[0, 1].map((copy) => heroWall.map((film) => <button type="button" key={`${copy}-${film.key}`} className="wall-poster" onClick={() => openFilm(film.key)} tabIndex={-1} aria-hidden={copy === 1 || undefined}><span className="sr-only">Open {film.title}</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>))}
-              </div>
-              <div className="wall-fade" aria-hidden="true" />
-              <div className="wall-copy">
-                <h1 id="wall-title">Pull one off the&nbsp;shelf.</h1>
-                <p>Tap a poster to open it. Your favourite ten live on your shelf.</p>
-                <div className="profile-stats wall-stats" aria-label="Shelf summary">
-                  <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
-                  <div><strong>{wantedItems.length}</strong><span>Wanted</span></div>
-                  <div title={`${ratedValues.length} rated`}><strong>{personalAverage ? `★${personalAverage.toFixed(1)}` : "—"}</strong><span>Avg rating</span></div>
-                  <div><strong>{collectionValue.totalWorth ? (collectionValue.totalWorth < 1000 ? wholeMoney : compactMoney).format(collectionValue.totalWorth) : "—"}</strong><span>Worth</span></div>
-                </div>
-              </div>
-            </section>
+        {route.kind === "profile" && <div className="profile-page profile-home">
+          <section className="profile-head" aria-labelledby="profile-title">
+            <span className="profile-avatar large" aria-hidden="true">{profileInitials || <UserRound />}</span>
+            <div className="profile-head-text">
+              {editingName ? <form className="profile-name-form" onSubmit={(event) => { event.preventDefault(); saveProfileName(nameDraft); }}>
+                <label htmlFor="profile-name" className="sr-only">Your name</label>
+                <Input id="profile-name" value={nameDraft} maxLength={40} autoFocus autoComplete="name" onChange={(event) => setNameDraft(event.target.value)} placeholder="Your name" />
+                <Button type="submit" size="sm">Save</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setEditingName(false)}>Cancel</Button>
+              </form> : <h1 id="profile-title">{profileName || "Your profile"} <button type="button" className="profile-edit-name" onClick={() => { setNameDraft(profileName); setEditingName(true); }} aria-label={profileName ? "Change your name" : "Add your name"}><Pencil aria-hidden="true" /></button></h1>}
+              <p>{collectorSince ? `Collecting since ${collectorSince}` : "Add your first edition to start your collection"}</p>
+            </div>
+          </section>
 
-            <section className="home-section">
-              <button type="button" className="shelf-teaser" onClick={openShelf}>
-                <span className="shelf-teaser-glow" aria-hidden="true" />
-                <ShelfTeaserSpines books={shelfBooks} />
-                <span className="shelf-teaser-text">
-                  <span className="shelf-teaser-kicker">Private collection</span>
-                  <span className="shelf-teaser-title">Visit my shelf</span>
-                  <span className="shelf-teaser-meta">{shelfBooks.length ? `${shelfBooks.length} of ${SHELF_LIMIT} on display` : "Choose up to ten films to display"}</span>
-                </span>
-                <ArrowRight className="shelf-teaser-arrow" aria-hidden="true" />
-              </button>
-            </section>
+          <div className="profile-stats profile-figures" aria-label="Collection summary">
+            <button type="button" onClick={() => changeTab("owned")}><strong>{ownedItems.length}</strong><span>Collected</span></button>
+            <button type="button" onClick={() => changeTab("wanted")}><strong>{wantedItems.length}</strong><span>Wanted</span></button>
+            <div title={`${ratedValues.length} rated`}><strong>{personalAverage ? `★${personalAverage.toFixed(1)}` : "—"}</strong><span>Avg rating</span></div>
+            <button type="button" onClick={openValue}><strong>{collectionValue.totalWorth ? (collectionValue.totalWorth < 1000 ? wholeMoney : compactMoney).format(collectionValue.totalWorth) : "—"}</strong><span>Worth</span></button>
+          </div>
+
+          <section className="home-section profile-favourites">
+            <div className="home-section-heading"><div><p className="eyebrow">Top ten</p><h2>On my shelf</h2></div><button type="button" onClick={openShelf}>Visit my shelf</button></div>
+            {shelfBooks.length ? <ol className="profile-fav-row">{shelfBooks.map((book) => <li key={book.key}><button type="button" onClick={() => openFilm(book.key)}><span className="sr-only">Open {book.title}</span><CoverImage title={book.title} year={book.year} cover={book.coverSrc} /></button></li>)}</ol> : <button type="button" className="shelf-teaser" onClick={openShelf}>
+              <span className="shelf-teaser-glow" aria-hidden="true" />
+              <ShelfTeaserSpines books={shelfBooks} />
+              <span className="shelf-teaser-text">
+                <span className="shelf-teaser-kicker">Private collection</span>
+                <span className="shelf-teaser-title">Set up my shelf</span>
+                <span className="shelf-teaser-meta">Choose up to ten films to display</span>
+              </span>
+              <ArrowRight className="shelf-teaser-arrow" aria-hidden="true" />
+            </button>}
+          </section>
 
             {ownedItems.length > 0 && <section className="home-section">
               <button type="button" className="value-teaser" onClick={openValue}>
@@ -1358,12 +1400,65 @@ export default function Home() {
               </button>
             </section>}
 
+            {collectionBooks.length > 0 && <section className="home-section">
+              <div className="home-section-heading"><div><p className="eyebrow">At a glance</p><h2>My collection</h2></div></div>
+              <ShelfStats books={collectionBooks} />
+            </section>}
+
             <section className="home-section recent-section">
               <div className="home-section-heading"><div><p className="eyebrow">In your collection</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
               {recentOwned.length ? <div className="recent-grid">{recentOwned.map((item) => {
                 const key = filmKey(item.title, item.year);
                 return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} cover={item.cover} rating={ratings[key] || 0} favourite={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleShelf(key)} onOpen={() => openFilm(key)} />;
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
+            </section>
+        </div>}
+        {route.kind === "tab" && <>
+        {storageError && <p role="alert" className="data-warning">{storageError}</p>}
+        {tab === "home" ? (
+          <div className="profile-page wall-home">
+            <section className="wall-hero" aria-labelledby="wall-title">
+              <div className="wall-grid" style={{ "--wall-rows": Math.ceil(heroWall.length / 6) } as CSSProperties}>
+                {[0, 1].map((copy) => heroWall.map((film) => <button type="button" key={`${copy}-${film.key}`} className="wall-poster" onClick={() => openFilm(film.key)} tabIndex={-1} aria-hidden={copy === 1 || undefined}><span className="sr-only">Open {film.title}</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>))}
+              </div>
+              <div className="wall-fade" aria-hidden="true" />
+              <div className="wall-copy">
+                <h1 id="wall-title">Pull one off the&nbsp;shelf.</h1>
+                <p>Catalogue every disc you own, put your ten favourites on display and see what your collection is worth.</p>
+                <div className="wall-actions">
+                  <button type="button" className="wall-action primary" onClick={openProfile}><UserRound aria-hidden="true" /> My profile</button>
+                  <button type="button" className="wall-action" onClick={() => changeTab("library")}><LibraryBig aria-hidden="true" /> Browse the library</button>
+                </div>
+              </div>
+            </section>
+
+            <section className="home-section" aria-labelledby="home-features-title">
+              <h2 id="home-features-title" className="sr-only">What Shelf does</h2>
+              <div className="home-features">
+                <button type="button" className="home-feature" onClick={() => changeTab("owned")}>
+                  <Disc3 aria-hidden="true" />
+                  <strong>Catalogue your editions</strong>
+                  <span>Every DVD, Blu-ray, 4K and boutique release, with its label, packaging and region.</span>
+                </button>
+                <button type="button" className="home-feature" onClick={openShelf}>
+                  <LibraryIcon aria-hidden="true" />
+                  <strong>Build your shelf</strong>
+                  <span>Ten favourites, spine out, in a cabinet styled your way.</span>
+                </button>
+                <button type="button" className="home-feature" onClick={openValue}>
+                  <Sparkles aria-hidden="true" />
+                  <strong>Know what it is worth</strong>
+                  <span>A value range for the whole collection, from your prices and your estimates.</span>
+                </button>
+              </div>
+            </section>
+
+            <section className="home-section">
+              <div className="home-section-heading"><div><p className="eyebrow">From the film library</p><h2>Today&rsquo;s picks</h2></div><button type="button" onClick={() => changeTab("library")}>Browse all</button></div>
+              <div className="home-picks">{libraryPicks.map((film) => {
+                const key = filmKey(film.title, film.year);
+                return <button type="button" key={key} className="home-pick" onClick={() => openFilm(key)}><span className="sr-only">Open {film.title} ({film.year})</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /><span className="home-pick-title" aria-hidden="true">{film.title}</span><span className="home-pick-meta" aria-hidden="true">{film.year} · {film.director}</span></button>;
+              })}</div>
             </section>
           </div>
         ) : (<>
