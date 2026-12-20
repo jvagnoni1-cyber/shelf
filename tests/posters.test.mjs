@@ -60,8 +60,8 @@ test("applyCredits adds cast to the people index and exposes local alternate pos
   assert.equal(people.hasCreditsLoaded(), true);
   assert.equal(people.creditsSource(), "TMDB");
   const mifune = people.getPerson("toshiro-mifune");
-  assert.ok(mifune.films.some((entry) => entry.key === film.key && entry.role === "Cast"));
-  assert.ok(people.getPerson("fumio-hayasaka").films.some((entry) => entry.role === "Music"));
+  assert.ok(mifune.films.some((entry) => entry.key === film.key && entry.roles.includes("Cast")));
+  assert.ok(people.getPerson("fumio-hayasaka").films.some((entry) => entry.roles.includes("Music")));
   assert.ok(people.getPerson("akira-kurosawa"), "directors survive a rebuild");
   assert.deepEqual([...people.posterVariants(film.key)], ["/posters/0123456789abcdef.webp"]);
 });

@@ -1,6 +1,7 @@
 import expansion from "./film-expansion.json";
 import expansionTwo from "./film-expansion-2.json";
 import additionalCovers from "./additional-covers.json";
+import { FILM_KEY_ALIASES, rawFilmKey } from "../lib/film-keys";
 export type FilmReference = {
   title: string;
   year: number;
@@ -11621,7 +11622,8 @@ for (const film of [...ORIGINAL_FILM_LIBRARY, ...FILM_ADDITIONS, ...expansion, .
   if (!existing || film.year < existing.year) uniqueFilms.set(key, film);
 }
 
-export const FILM_LIBRARY = Array.from(uniqueFilms.values()).map((film) => ({
+// Second names of films listed twice are dropped (see FILM_KEY_ALIASES).
+export const FILM_LIBRARY = Array.from(uniqueFilms.values()).filter((film) => !(rawFilmKey(film.title, film.year) in FILM_KEY_ALIASES)).map((film) => ({
   ...film,
   artworkUrl: film.artworkUrl || (additionalCovers as Record<string, string>)[`${film.title}::${film.year}`],
 }));

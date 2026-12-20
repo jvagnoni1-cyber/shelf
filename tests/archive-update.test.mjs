@@ -4,18 +4,24 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 const source = fs.readFileSync(new URL('../app/film-library.ts', import.meta.url), 'utf8');
-function library(code) {
+function runTs(code, requireFn) {
   const js = ts.transpileModule(code, {compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,target:ts.ScriptTarget.ES2022}}).outputText;
-  const context = {exports:{}, require:(path)=>JSON.parse(fs.readFileSync(new URL('../app/'+path, import.meta.url),'utf8'))};
+  const context = {exports:{}, require:requireFn};
   vm.runInNewContext(js,context);
-  return context.exports.FILM_LIBRARY;
+  return context.exports;
+}
+const filmKeys = runTs(fs.readFileSync(new URL('../lib/film-keys.ts', import.meta.url),'utf8'), () => ({}));
+function library(code) {
+  return runTs(code, (path) => path.endsWith('film-keys') ? filmKeys : JSON.parse(fs.readFileSync(new URL('../app/'+path, import.meta.url),'utf8'))).FILM_LIBRARY;
 }
 test('adds exactly 400 films without losing existing references or artwork',()=>{
   const all = library(source);
   const base = library(source.replace(', ...expansion',''));
-  assert.equal(all.length-base.length,400);
-  for (const film of base) assert.ok(all.some(f=>f.title===film.title && f.director===film.director));
   const additions=JSON.parse(fs.readFileSync(new URL('../app/film-expansion.json',import.meta.url),'utf8'));
+  // Second names of films listed twice (FILM_KEY_ALIASES) are merged away.
+  const merged=additions.filter(f=>filmKeys.rawFilmKey(f.title,f.year) in filmKeys.FILM_KEY_ALIASES).length;
+  assert.equal(all.length-base.length,400-merged);
+  for (const film of base) assert.ok(all.some(f=>f.title===film.title && f.director===film.director));
   assert.equal(additions.length,400);
   assert.ok(additions.every(f=>f.artworkUrl && f.director && f.year>1900));
 });

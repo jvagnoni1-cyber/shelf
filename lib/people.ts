@@ -12,7 +12,9 @@ export type FilmCredits = { tmdbId?: number; cast: CreditPerson[]; crew: CreditP
 type CreditsFile = { source?: string | null; generatedAt?: string | null; films: Record<string, FilmCredits> };
 
 export type LibraryFilm = FilmReference & { key: string };
-export type PersonFilm = { key: string; title: string; year?: number; artworkUrl?: string; role: string; job?: string; character?: string };
+// One entry per film per person, with every role they had on it (in
+// ROLE_ORDER order, so roles[0] is the main one).
+export type PersonFilm = { key: string; title: string; year?: number; artworkUrl?: string; roles: string[]; jobs: string[]; character?: string };
 export type Person = { slug: string; name: string; tmdbId?: number; films: PersonFilm[] };
 
 export const ROLE_ORDER = ["Director", "Writer", "Producer", "Cinematography", "Music", "Cast"];
@@ -64,9 +66,20 @@ function personFor(name: string, tmdbId?: number) {
   return person;
 }
 
-function addFilm(person: Person, entry: PersonFilm) {
-  const duplicate = person.films.some((existing) => existing.key === entry.key && existing.role === entry.role && existing.job === entry.job);
-  if (!duplicate) person.films.push(entry);
+type FilmBase = { key: string; title: string; year?: number; artworkUrl?: string };
+
+function addFilm(person: Person, base: FilmBase, role: string, job?: string, character?: string) {
+  let entry = person.films.find((existing) => existing.key === base.key);
+  if (!entry) {
+    entry = { ...base, roles: [], jobs: [] };
+    person.films.push(entry);
+  }
+  if (!entry.roles.includes(role)) {
+    entry.roles.push(role);
+    entry.roles.sort((a, b) => ROLE_ORDER.indexOf(a) - ROLE_ORDER.indexOf(b));
+  }
+  if (job && !entry.jobs.includes(job)) entry.jobs.push(job);
+  if (character && !entry.character) entry.character = character;
 }
 
 function buildIndex() {
@@ -74,17 +87,17 @@ function buildIndex() {
   for (const film of LIBRARY) {
     const base = { key: film.key, title: film.title, year: film.year, artworkUrl: film.artworkUrl };
     for (const name of splitDirectors(film.director)) {
-      addFilm(personFor(name), { ...base, role: "Director" });
+      addFilm(personFor(name), base, "Director");
     }
     const filmCredits = creditsFile.films[film.key];
     if (!filmCredits) continue;
     for (const member of filmCredits.cast ?? []) {
-      addFilm(personFor(member.name, member.tmdbId), { ...base, role: "Cast", character: member.character });
+      addFilm(personFor(member.name, member.tmdbId), base, "Cast", undefined, member.character);
     }
     for (const member of filmCredits.crew ?? []) {
       const role = roleForJob(member.job ?? "");
       if (!role) continue;
-      addFilm(personFor(member.name, member.tmdbId), { ...base, role, job: member.job });
+      addFilm(personFor(member.name, member.tmdbId), base, role, member.job);
     }
   }
   for (const person of people.values()) {
@@ -146,12 +159,18 @@ export function filmPeople(key: string) {
   const filmCredits = creditsFile.films[key];
   const directors = splitDirectors(film.director).map((name) => ({ name, slug: slugify(name) }));
   const cast = (filmCredits?.cast ?? []).map((member) => ({ name: member.name, character: member.character ?? "", slug: slugify(member.name) }));
+  // One line per person per role: "Producer, Executive Producer" together.
   const crew: { name: string; job: string; slug: string; role: string }[] = [];
   for (const member of filmCredits?.crew ?? []) {
     const role = roleForJob(member.job ?? "");
     if (!role || role === "Director") continue;
-    if (crew.some((entry) => entry.name === member.name && entry.job === member.job)) continue;
-    crew.push({ name: member.name, job: member.job ?? role, slug: slugify(member.name), role });
+    const job = member.job ?? role;
+    const existing = crew.find((entry) => entry.name === member.name && entry.role === role);
+    if (existing) {
+      if (!existing.job.split(", ").includes(job)) existing.job = `${existing.job}, ${job}`;
+      continue;
+    }
+    crew.push({ name: member.name, job, slug: slugify(member.name), role });
   }
   return { film, directors, cast, crew };
 }

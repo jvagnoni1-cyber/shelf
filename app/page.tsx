@@ -35,7 +35,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { InstallAppButton } from "@/components/install-app-button";
 import { FILM_LIBRARY, type FilmReference } from "./film-library";
-import { filmKey, normaliseTitle } from "../lib/film-keys";
+import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
 import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
@@ -94,7 +94,7 @@ const VIEW_KEY = "disc-archive:view:v1";
 const RATINGS_KEY = "disc-archive:ratings:v1";
 const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.3";
+const APP_VERSION = "12.4";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -499,15 +499,15 @@ export default function Home() {
           const value = entry[1];
           return typeof value === "number" && value >= 0.5 && value <= 5 && value * 2 === Math.round(value * 2);
         };
-        const cleanRatings: RatingMap = Object.fromEntries(Object.entries(storedRatings).filter(isHalfStar));
+        const cleanRatings: RatingMap = canonicalKeyMap(Object.fromEntries(Object.entries(storedRatings).filter(isHalfStar)));
         setRatings(cleanRatings);
       }
       const storedChoices: unknown = JSON.parse(localStorage.getItem(POSTER_CHOICE_KEY) || "{}");
       if (storedChoices && typeof storedChoices === "object" && !Array.isArray(storedChoices)) {
-        setPosterChoices(Object.fromEntries(Object.entries(storedChoices).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1]))));
+        setPosterChoices(canonicalKeyMap(Object.fromEntries(Object.entries(storedChoices).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1])))));
       }
       const storedTopFour = JSON.parse(localStorage.getItem(TOP_FOUR_KEY) || "[]");
-      if (Array.isArray(storedTopFour)) setTopFour(storedTopFour.filter((value): value is string => typeof value === "string").slice(0, 4));
+      if (Array.isArray(storedTopFour)) setTopFour(canonicalKeyList(storedTopFour.filter((value): value is string => typeof value === "string")).slice(0, 4));
     } catch {
       canSave.current = false;
       setStorageError("Saved data could not be read. It has been left untouched. Download a backup before restoring or changing anything.");
@@ -870,13 +870,13 @@ export default function Home() {
       setItems(Array.from(merged.values()));
       if (!Array.isArray(data) && data.version === 2) {
         if (data.ratings && typeof data.ratings === "object" && !Array.isArray(data.ratings)) {
-          setRatings((current) => ({ ...data.ratings, ...current }));
+          setRatings((current) => ({ ...canonicalKeyMap(data.ratings as RatingMap), ...current }));
         }
         if (data.posterChoices && typeof data.posterChoices === "object" && !Array.isArray(data.posterChoices)) {
           const restoredChoices = Object.fromEntries(Object.entries(data.posterChoices as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1])));
-          setPosterChoices((current) => ({ ...restoredChoices, ...current }));
+          setPosterChoices((current) => ({ ...canonicalKeyMap(restoredChoices), ...current }));
         }
-        if (Array.isArray(data.topFour) && !topFour.length) setTopFour(data.topFour.filter((value: unknown): value is string => typeof value === "string").slice(0, 4));
+        if (Array.isArray(data.topFour) && !topFour.length) setTopFour(canonicalKeyList(data.topFour.filter((value: unknown): value is string => typeof value === "string")).slice(0, 4));
       }
       setBackupMessage(`Restored ${added} entries. Existing entries were kept.`);
     } catch (error) {
