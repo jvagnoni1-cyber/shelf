@@ -1,0 +1,142 @@
+# Shelf app — Claude handoff
+
+> **Hosting changed (v10.1).** Shelf now deploys to the owner's own Cloudflare
+> account with `npm run deploy` (see `README.md`). All ChatGPT Sites wiring was
+> removed. The notes below about Sites versions and the chatgpt.site address
+> describe the previous host only.
+
+Snapshot date: 19 December 2026 (Australia/Perth)
+
+Live site: https://jordans-disc-archive.bagoosey90.chatgpt.site
+
+This folder is the complete source snapshot for the currently published Shelf app. It excludes generated dependencies, build output, local tooling state and Git history. The production site is ChatGPT Sites project `appgprj_6a9d21a393088191b0460171b6e45a7b`, published as version 7 from source commit `7f9a31f8603443ef83cd624273c5159e08c74065`.
+
+## Current product
+
+Shelf is a mobile-friendly PWA for tracking physical DVD, Blu-ray, 4K UHD and box-set editions. The reference library currently contains 2,266 unique films.
+
+The current release adds:
+
+- A Home/profile page with collection statistics, Top Four and recent additions.
+- Personal half-star ratings from 0.5 to 5.
+- Personal average rating and rated-film count.
+- A Top Four heart toggle, limited to four films.
+- Rating and Top Four data in backups and collection CSV exports.
+- 100 additional verified, non-duplicate films in `app/film-expansion-2.json`.
+- A darker editorial redesign with serif display type, flatter controls and a mobile bottom navigation bar.
+- A bumped service-worker cache so installed PWAs receive the update.
+
+`I Heart Huckabees` and `Pan's Labyrinth` were already present before the new expansion.
+
+## Architecture
+
+- React 19 + TypeScript
+- vinext / Vite targeting Cloudflare Workers
+- Local shadcn-style UI components under `components/ui`
+- lucide-react icons
+- PWA manifest and service worker under `public`
+- No server database, user accounts or API backend yet
+
+Important files:
+
+- `app/page.tsx` — UI, state, search, filters, editor, backups, ratings and Top Four.
+- `app/globals.css` — styling and responsive behaviour.
+- `app/film-library.ts` — base catalogue, deduplication and poster mapping.
+- `app/film-expansion.json` — previous 400-film expansion.
+- `app/film-expansion-2.json` — newest 100-film expansion.
+- `app/additional-covers.json` and `public/posters/` — bundled poster mappings and images.
+- `components/install-app-button.tsx` — PWA install/update control.
+- `public/sw.js` — app-shell caching; it never clears user collection data.
+- `wrangler.jsonc` — Cloudflare Workers deployment configuration.
+- `public/data/credits.json` — cast, crew and alternate posters, loaded on demand (`lib/people.ts`).
+- `scripts/import-tmdb.mjs`, `scripts/bundle-posters.mjs` — data refresh (see TMDB_IMPORT.md).
+
+## Data model
+
+Personal data is local to each browser/device using `localStorage`. Different visitors therefore have separate collections, ratings and Top Four choices. Nothing is shared between users or sent to a backend.
+
+Storage keys:
+
+- `disc-archive:items:v1` — owned and wanted physical editions.
+- `disc-archive:view:v1` — grid/list preference.
+- `disc-archive:covers:v2` — old artwork lookup cache; no longer read or written (v12).
+- `disc-archive:ratings:v1` — film-key-to-rating map.
+- `disc-archive:top-four:v1` — up to four normalized film keys.
+- `disc-archive:poster-choice:v1` — film key to chosen bundled poster path (v12).
+
+Backup format version 2 contains `items`, `ratings`, `topFour` and, since v12, an optional `posterChoices`. Restore remains compatible with version 1 backups. Preserve the original collection key so app updates do not erase existing collections.
+
+## Run locally
+
+Requires Node.js 22.13 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Production check:
+
+```bash
+npm run build
+```
+
+The published snapshot passed the production build and browser QA. `npm run lint` currently reports the project's strict React `set-state-in-effect` findings around client hydration and the service-worker install component; treat these as refactoring work rather than a release blocker.
+
+## Artwork
+
+All artwork is self-contained (v12). `CoverImage` in `app/page.tsx` resolves in this order: an uploaded image (data URL on the edition), the user's chosen alternate, the edition's bundled `/posters/…` path, then the library poster for that film key. External image URLs are ignored and nothing is fetched from other sites. Missing artwork falls back to a designed title placeholder.
+
+Do not replace posters with person/director images. Future poster matching should require portrait poster-like dimensions and store alternate variants against the normalized film key.
+
+## Suggested next phases
+
+1. Community ratings require authentication and a backend. A sensible schema is `users`, `film_ratings(user_id, film_key, rating, updated_at)` and a cached aggregate per film. Keep local ratings as an offline-first personal value.
+2. Done in v12: alternate posters (up to 3 per film) are bundled and picked on the film page.
+3. Add public profile identity only when authentication exists. The current Home page intentionally represents local data only.
+4. Add further catalogue batches as separate JSON expansion files and retain the `referenceIdentity` deduplication pass.
+5. Consolidate director spelling variants where safe so the director filter remains tidy.
+
+## Verified release details
+
+- Published Sites version: 7
+- Source commit: `7f9a31f8603443ef83cd624273c5159e08c74065`
+- Indexed films: 2,266
+- New expansion: 100 films
+- Production build: passed
+- Browser QA: search, 4.5-star rating, Top Four, adding an edition, Home statistics, recent additions and reload persistence all passed
+
+
+## v10 changes (20 December 2026)
+
+- Card-catalogue styling: italic serif display headings (page titles, section headings, editor and dialog titles). Detail-page section labels are now italic serif headings with a hairline rule.
+- Accession numbers under covers (`Accession` in `components/detail-shared.tsx`). Owned editions show `Acc. No.`, their order of joining the collection, replacing the old `#n` badge on the cover. Other films show `Cat. No.`, their 1-based position in `FILM_LIBRARY` (`catalogueNumber()` in `lib/people.ts`). Expansions are appended, so these numbers stay stable.
+- The mobile bottom-nav Add control is an outlined icon with a label, no longer a red square.
+- On film and person pages, the Film Library tab and the Library nav item are highlighted. Choosing any tab from a detail page, including Film Library, leaves the page.
+- Fixed the `storedRatings` type error in `app/page.tsx`. The service-worker test now reads the live cache name and expects every older `shelf-app-` cache to be removed.
+- Service-worker cache bumped to `shelf-app-2026-12-20-catalogue`. Storage keys and backup format v2 are unchanged.
+
+## v10.1 hosting change
+
+- Added `wrangler.jsonc` (Worker name `shelf`). `vite.config.ts` reads it through the Cloudflare plugin.
+- Scripts are now plain: `dev`, `build`, `start`, `deploy`, `test` and `lint`. They no longer need Linux-only `timeout` or `flock`.
+- Removed: `.openai/`, `build/sites-vite-plugin.ts`, `app/chatgpt-auth.ts`, the Sites install, build and env scripts, `.npmrc`, the unused D1 and Drizzle starter files (`db/`, `drizzle/`, `drizzle.config.ts`, `examples/`), the image-optimizer route in `worker/index.ts` (nothing used it), and `metadataBase` in `app/layout.tsx`.
+- `drizzle-orm` and `drizzle-kit` are still in `package.json` but nothing imports them. You can remove them later with `npm uninstall`.
+
+## v11 dark theme (20 December 2026)
+
+- Shelf now has a dark look: near-black surfaces, rounded cards and posters, bold sans headings, pill buttons, and one marquee-amber accent (`--signal`). It replaces the paper and italic-serif styling from v10. All colours are tokens at the top of `app/globals.css`. The layout overrides are in the "Dark theme layout (v11)" block at the end of that file.
+- `--ink` is still the main text colour and `--paper` the raised surface. Their values are inverted, so existing "ink on paper" rules still work. Warnings use `--danger`.
+- Home has a dimmed, tilted poster wall behind the headline (`heroWall` in `app/page.tsx`). It uses Top Four and recent films that have artwork, and only appears once three or more have it.
+- Top Four posters show a numbered rank badge. Accession and catalogue numbers stay under the covers.
+- Theme colour, manifest colours and the service-worker cache (`shelf-app-2026-12-20-dark`) were updated.
+- MoviePosterDB: a "Find posters on MoviePosterDB" link in the edition editor and an "Alternate posters" link on film pages open its search in a new tab (`lib/poster-search.ts`). The user picks a poster and pastes its image address into the custom artwork field. Shelf never fetches from MoviePosterDB: it has no free API and blocks automated requests. API-based lookup is pending the owner's API details.
+
+## v12 self-contained posters (20 December 2026)
+
+- Every poster is a WebP file in `public/posters/`, downloaded from TMDB at build-data time by `scripts/bundle-posters.mjs`: a 500px default plus up to three 342px alternates per film. The library JSON files point only at local paths.
+- The Wikipedia/Wikimedia cover lookup and the `covers:v2` cache are removed.
+- Film pages have a Posters picker (Default / Alt 1–3). The choice is stored in `disc-archive:poster-choice:v1` and included in backups.
+- The edition editor replaces the image-address field with an image upload. Uploads are resized to 400px wide and stored on the edition as a data URL.
+- Cast and crew moved out of the JS bundle into `public/data/credits.json`, which is fetched on the first film or person page and cached by the service worker (network-first).
+- Service worker cache: `shelf-app-2026-12-20-posters`.

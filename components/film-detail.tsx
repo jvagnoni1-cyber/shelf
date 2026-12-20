@@ -1,0 +1,208 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Bookmark, ExternalLink, Plus } from "lucide-react";
+
+import { Accession, DetailBack, DetailMissing, PosterTile, type PosterFilm } from "@/components/detail-shared";
+import { Button } from "@/components/ui/button";
+import { StarRating } from "@/components/star-rating";
+import type { FilmReference } from "@/app/film-library";
+import { filmKey } from "@/lib/film-keys";
+import { ROLE_ORDER, catalogueNumber, creditsSource, filmPeople, getCredits, posterVariants, similarFilms } from "@/lib/people";
+import { useCredits } from "@/lib/use-credits";
+import type { DiscItem, ShelfStatus } from "@/lib/shelf-types";
+import { moviePosterDbSearchUrl } from "@/lib/poster-search";
+
+export function FilmDetail({
+  filmId,
+  items,
+  rating,
+  inTopFour,
+  onRate,
+  onToggleTopFour,
+  onBack,
+  onOpenFilm,
+  onOpenPerson,
+  onAddEdition,
+  onEditItem,
+  accessionFor,
+  chosenPoster,
+  onChoosePoster,
+  renderPoster,
+}: {
+  filmId: string;
+  items: DiscItem[];
+  rating: number;
+  inTopFour: boolean;
+  onRate: (value: number) => void;
+  onToggleTopFour: () => void;
+  onBack: () => void;
+  onOpenFilm: (key: string) => void;
+  onOpenPerson: (slug: string) => void;
+  onAddEdition: (film: FilmReference, status: ShelfStatus) => void;
+  onEditItem: (item: DiscItem) => void;
+  accessionFor: (item: DiscItem) => number | undefined;
+  chosenPoster?: string;
+  onChoosePoster: (path: string | null) => void;
+  renderPoster: (film: PosterFilm) => ReactNode;
+}) {
+  const creditsLoaded = useCredits();
+  const details = filmPeople(filmId);
+  if (!details) return <DetailMissing onBack={onBack} />;
+
+  const { film, directors, cast, crew } = details;
+  const credits = getCredits(filmId);
+  // The library's own poster first, then the bundled alternates.
+  const posterChoices = [film.artworkUrl, ...posterVariants(filmId)].filter((path): path is string => Boolean(path?.startsWith("/posters/")));
+  const activePoster = chosenPoster && posterChoices.includes(chosenPoster) ? chosenPoster : posterChoices[0];
+  const editions = items.filter((item) => filmKey(item.title, item.year) === filmId);
+  const similar = similarFilms(filmId, 12);
+  const crewGroups = ROLE_ORDER.filter((role) => role !== "Director" && role !== "Cast")
+    .map((role) => ({ role, members: crew.filter((member) => member.role === role) }))
+    .filter((group) => group.members.length > 0);
+
+  return (
+    <article className="detail-page film-detail">
+      <DetailBack onBack={onBack} />
+
+      <header className="detail-hero">
+        <div className="detail-poster">
+          {renderPoster(film)}
+          <Accession kind="cat" number={catalogueNumber(filmId)} />
+          <a className="poster-search-link" href={moviePosterDbSearchUrl(film.title, film.year)} target="_blank" rel="noreferrer">
+            Alternate posters on MoviePosterDB<ExternalLink aria-hidden="true" />
+          </a>
+        </div>
+        <div className="detail-copy">
+          <p className="eyebrow">Film</p>
+          <h1 className="detail-title">{film.title}</h1>
+          <p className="detail-meta">{[film.year, film.genre].filter(Boolean).join(" · ")}</p>
+          {directors.length > 0 && (
+            <p className="detail-credit">
+              Directed by{" "}
+              {directors.map((director, index) => (
+                <span key={director.slug}>
+                  {index > 0 && ", "}
+                  <button type="button" className="inline-link" onClick={() => onOpenPerson(director.slug)}>{director.name}</button>
+                </span>
+              ))}
+            </p>
+          )}
+
+          <div className="detail-actions">
+            <StarRating value={rating} onChange={onRate} label={film.title} />
+            <Button type="button" variant="outline" onClick={onToggleTopFour}>
+              {inTopFour ? "Remove from Top Four" : "Add to Top Four"}
+            </Button>
+            <Button type="button" onClick={() => onAddEdition(film, "owned")}>
+              <Plus aria-hidden="true" /> Add to collection
+            </Button>
+            <Button type="button" variant="outline" onClick={() => onAddEdition(film, "wanted")}>
+              <Bookmark aria-hidden="true" /> Add to wantlist
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <section className="detail-section" aria-labelledby="editions-heading">
+        <h2 id="editions-heading" className="section-label">Your editions</h2>
+        {editions.length > 0 ? (
+          <ul className="edition-list">
+            {editions.map((item) => (
+              <li key={item.id} className="edition-card">
+                <div>
+                  {item.status === "owned" && <Accession kind="acc" number={accessionFor(item)} />}
+                  <strong>{item.edition || item.format || "Edition"}</strong>
+                  <span>
+                    {[item.status === "wanted" ? "Wantlist" : "Collection", item.label, item.country, item.pressingYear, item.discCount && `${item.discCount} disc${item.discCount === "1" ? "" : "s"}`, item.format, item.packaging, item.region && `Region ${item.region}`]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {item.extras && <small>{item.extras.split("\n").map((line) => line.trim()).filter(Boolean).join(" · ")}</small>}
+                </div>
+                <Button type="button" variant="ghost" size="sm" onClick={() => onEditItem(item)}>Edit</Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="detail-empty">Not on your shelf yet.</p>
+        )}
+      </section>
+
+      {posterChoices.length > 1 && (
+        <section className="detail-section" aria-labelledby="posters-heading">
+          <h2 id="posters-heading" className="section-label">Posters</h2>
+          <p className="detail-empty">Choose the poster Shelf shows for this film. Your choice is saved on this device.</p>
+          <div className="poster-choices">
+            {posterChoices.map((path, index) => (
+              <button
+                key={path}
+                type="button"
+                className={path === activePoster ? "poster-choice selected" : "poster-choice"}
+                aria-pressed={path === activePoster}
+                aria-label={`${index === 0 ? "Default poster" : `Alternate poster ${index}`} for ${film.title}`}
+                onClick={() => onChoosePoster(index === 0 ? null : path)}
+              >
+                <img src={path} alt="" loading="lazy" />
+                <span>{index === 0 ? "Default" : `Alt ${index}`}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="detail-section" aria-labelledby="cast-heading">
+        <h2 id="cast-heading" className="section-label">Cast</h2>
+        {!creditsLoaded && <p className="detail-empty">Loading cast…</p>}
+        {creditsLoaded && !credits && <p className="detail-empty">No cast listed for this film yet.</p>}
+        {credits && cast.length === 0 && <p className="detail-empty">No cast listed for this film.</p>}
+        {cast.length > 0 && (
+          <ol className="credit-list">
+            {cast.map((member, index) => (
+              <li key={`${member.slug}-${index}`}>
+                <button type="button" className="inline-link" onClick={() => onOpenPerson(member.slug)}>{member.name}</button>
+                {member.character && <span className="credit-role"> as {member.character}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      {crewGroups.length > 0 && (
+        <section className="detail-section" aria-labelledby="crew-heading">
+          <h2 id="crew-heading" className="section-label">Crew</h2>
+          <div className="crew-groups">
+            {crewGroups.map((group) => (
+              <div key={group.role} className="crew-group">
+                <h3>{group.role}</h3>
+                <ul className="credit-list">
+                  {group.members.map((member, index) => (
+                    <li key={`${member.slug}-${member.job}-${index}`}>
+                      <button type="button" className="inline-link" onClick={() => onOpenPerson(member.slug)}>{member.name}</button>
+                      <span className="credit-role"> {member.job}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {similar.length > 0 && (
+        <section className="detail-section" aria-labelledby="similar-heading">
+          <h2 id="similar-heading" className="section-label">More like this</h2>
+          <div className="poster-grid">
+            {similar.map((other) => (
+              <PosterTile key={other.key} film={other} catalogueNumber={catalogueNumber(other.key)} onOpen={() => onOpenFilm(other.key)} renderPoster={renderPoster} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {creditsSource() && (
+        <p className="attribution">Cast and crew from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      )}
+    </article>
+  );
+}

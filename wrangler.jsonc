@@ -1,0 +1,12 @@
+// Cloudflare Workers configuration for Shelf.
+// `name` becomes the Worker name and the default address:
+//   https://<name>.<your-subdomain>.workers.dev
+// Change it before your first deploy if you want a different address.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "shelf",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true }
+}

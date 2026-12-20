@@ -1,0 +1,1143 @@
+"use client";
+
+import {
+  Bookmark,
+  Check,
+  CirclePlus,
+  Disc3,
+  Download,
+  ExternalLink,
+  Film,
+  Grid3X3,
+  Heart,
+  Home as HomeIcon,
+  LibraryBig,
+  List as ListIcon,
+  Pencil,
+  Plus,
+  Search,
+  Settings,
+  Trash2,
+} from "lucide-react";
+import { FormEvent, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Pagination, PaginationContent, PaginationItem, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { InstallAppButton } from "@/components/install-app-button";
+import { FILM_LIBRARY, type FilmReference } from "./film-library";
+import { filmKey, normaliseTitle } from "../lib/film-keys";
+import { StarRating } from "../components/star-rating";
+import { FilmDetail } from "../components/film-detail";
+import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
+import { PersonDetail } from "../components/person-detail";
+import { Accession } from "../components/detail-shared";
+import { catalogueNumber } from "../lib/people";
+import { moviePosterDbSearchUrl } from "../lib/poster-search";
+
+type ShelfTab = ShelfStatus | "library" | "home";
+type ViewMode = "grid" | "list";
+type AppRoute = { kind: "tab" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+
+function parseRoute(hash: string): AppRoute {
+  const match = hash.match(/^#\/(film|person)\/(.+)$/);
+  if (!match) return { kind: "tab" };
+  let value: string;
+  try {
+    value = decodeURIComponent(match[2]);
+  } catch {
+    return { kind: "tab" };
+  }
+  return match[1] === "film" ? { kind: "film", key: value } : { kind: "person", slug: value };
+}
+type RatingMap = Record<string, number>;
+
+
+type DraftItem = {
+  status: ShelfStatus;
+  title: string;
+  year: string;
+  director: string;
+  genre: string;
+  format: string;
+  packaging: string;
+  edition: string;
+  region: string;
+  price: string;
+  date: string;
+  notes: string;
+  artworkUrl: string;
+  label: string;
+  pressingYear: string;
+  country: string;
+  discCount: string;
+  extras: string;
+};
+
+type AccessionMark = { kind: "acc" | "cat"; number?: number };
+
+type CatalogueRecord =
+  | { kind: "library"; key: string; film: FilmReference }
+  | { kind: "item"; key: string; item: DiscItem; shelfNumber?: number };
+
+const STORAGE_KEY = "disc-archive:items:v1";
+const VIEW_KEY = "disc-archive:view:v1";
+const RATINGS_KEY = "disc-archive:ratings:v1";
+const TOP_FOUR_KEY = "disc-archive:top-four:v1";
+const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
+const PAGE_SIZE = 30;
+const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
+const PACKAGINGS = ["All", "Standard", "Steelbook", "Digibook", "Slipcover", "Collector's Edition", "Limited Edition"];
+
+const money = new Intl.NumberFormat("en-AU", {
+  style: "currency",
+  currency: "AUD",
+});
+
+function blankDraft(status: ShelfStatus = "owned"): DraftItem {
+  return {
+    status,
+    title: "",
+    year: "",
+    director: "",
+    genre: "",
+    format: "Blu-ray",
+    packaging: "Standard",
+    edition: "",
+    region: "B",
+    price: "",
+    date: "",
+    notes: "",
+    artworkUrl: "",
+    label: "",
+    pressingYear: "",
+    country: "",
+    discCount: "",
+    extras: "",
+  };
+}
+
+function csvCell(value: string | number | undefined) {
+  let text = value === undefined ? "" : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function uniqueSorted(values: string[]) {
+  return Array.from(new Set(values.filter(Boolean))).sort((a, b) => a.localeCompare(b));
+}
+
+function itemFromUnknown(value: unknown): DiscItem | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const status = raw.status === "wanted" ? "wanted" : raw.status === "owned" ? "owned" : null;
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  if (!status || !title) return null;
+
+  const numericYear = Number(raw.year);
+  const numericPrice = Number(raw.price);
+
+  return {
+    id: typeof raw.id === "string" ? raw.id : crypto.randomUUID(),
+    status,
+    title,
+    year: Number.isFinite(numericYear) && numericYear > 1800 ? numericYear : undefined,
+    director: typeof raw.director === "string" ? raw.director : "",
+    genre: typeof raw.genre === "string" ? raw.genre : "",
+    format: typeof raw.format === "string" ? raw.format : "Blu-ray",
+    packaging: typeof raw.packaging === "string" ? raw.packaging : "Standard",
+    edition: typeof raw.edition === "string" ? raw.edition : "",
+    region: typeof raw.region === "string" ? raw.region : "",
+    price: Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : undefined,
+    date: typeof raw.date === "string" ? raw.date : "",
+    notes: typeof raw.notes === "string" ? raw.notes : "",
+    label: typeof raw.label === "string" ? raw.label : "",
+    pressingYear: typeof raw.pressingYear === "string" ? raw.pressingYear : typeof raw.pressingYear === "number" ? String(raw.pressingYear) : "",
+    country: typeof raw.country === "string" ? raw.country : "",
+    discCount: typeof raw.discCount === "string" ? raw.discCount : typeof raw.discCount === "number" ? String(raw.discCount) : "",
+    extras: typeof raw.extras === "string" ? raw.extras : "",
+    artworkUrl: typeof raw.artworkUrl === "string" ? raw.artworkUrl : "",
+    addedAt: typeof raw.addedAt === "number" ? raw.addedAt : Date.now(),
+  };
+}
+
+// Posters are self-contained: only images bundled under /posters/ and images
+// the user uploaded (stored as data URLs with their collection) are shown.
+// Links to other sites are ignored, including ones saved by older versions.
+const LOCAL_POSTER = /^\/posters\/[a-f0-9]{16}\.(jpg|png|webp)$/;
+const UPLOADED_IMAGE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+
+function isUploadedImage(value?: string) {
+  return Boolean(value && UPLOADED_IMAGE.test(value));
+}
+
+function localArtwork(value?: string) {
+  if (!value) return "";
+  if (LOCAL_POSTER.test(value) || isUploadedImage(value)) return value;
+  // Older saves stored bundled posters as full addresses on this site.
+  try {
+    const url = new URL(value);
+    if (typeof window !== "undefined" && url.origin === window.location.origin && LOCAL_POSTER.test(url.pathname)) return url.pathname;
+  } catch {
+    // Not a URL.
+  }
+  return "";
+}
+
+const LIBRARY_ARTWORK = new Map<string, string>();
+for (const film of FILM_LIBRARY) {
+  const local = localArtwork(film.artworkUrl);
+  if (local) LIBRARY_ARTWORK.set(filmKey(film.title, film.year), local);
+}
+
+type PosterChoices = Record<string, string>;
+const PosterChoiceContext = createContext<PosterChoices>({});
+
+// Uploaded image, then the user's chosen poster, then the given or bundled default.
+function resolveArtwork(choices: PosterChoices, title: string, year?: number, artworkUrl?: string) {
+  if (isUploadedImage(artworkUrl)) return artworkUrl as string;
+  const key = filmKey(title, year);
+  const chosen = localArtwork(choices[key]);
+  return chosen || localArtwork(artworkUrl) || LIBRARY_ARTWORK.get(key) || "";
+}
+
+// Shrink an uploaded picture to poster size so it fits in browser storage.
+async function imageFileToDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
+  const bitmap = await createImageBitmap(file);
+  const width = Math.min(400, bitmap.width);
+  const height = Math.round((bitmap.height / bitmap.width) * width);
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  const webp = canvas.toDataURL("image/webp", 0.8);
+  return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
+}
+
+function coverPalette(title: string) {
+  const palettes = [
+    ["#1d3557", "#6f8dad"],
+    ["#5c1f2e", "#b65d53"],
+    ["#304b35", "#80956f"],
+    ["#372a50", "#8d709b"],
+    ["#523616", "#bc8a45"],
+    ["#183f43", "#559297"],
+  ];
+  const hash = Array.from(title).reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return palettes[hash % palettes.length];
+}
+
+function CoverImage({ title, year, artworkUrl }: { title: string; year?: number; artworkUrl?: string }) {
+  const choices = useContext(PosterChoiceContext);
+  const source = resolveArtwork(choices, title, year, artworkUrl);
+  const [brokenSource, setBrokenSource] = useState("");
+
+  const [from] = coverPalette(title);
+  const initials = title
+    .replace(/[^a-z0-9 ]/gi, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+
+  return (
+    <div className="cover-art" style={{ background: from }}>
+      {source && source !== brokenSource ? (
+        <img
+          src={source}
+          alt={`${title}${year ? ` (${year})` : ""} artwork`}
+          loading="lazy"
+          onError={() => setBrokenSource(source)}
+        />
+      ) : (
+        <div className="cover-fallback" aria-label={`${title} cover placeholder`}>
+          <span className="cover-kicker">Motion picture</span>
+          <strong>{initials || "FILM"}</strong>
+          <span className="cover-title">{title}</span>
+          <span className="cover-year">{year || "Edition"}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FormatBadge({ format }: { format: string }) {
+  const slug = format.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return <span className={`meta-badge format-${slug}`}>{format}</span>;
+}
+
+function FilterControls({ tab, genres, directors, genre, setGenre, director, setDirector, format, setFormat, packaging, setPackaging, clear, hasFilters, compact = false }: {
+  tab: ShelfTab;
+  genres: string[];
+  directors: string[];
+  genre: string;
+  setGenre: (value: string) => void;
+  director: string;
+  setDirector: (value: string) => void;
+  format: string;
+  setFormat: (value: string) => void;
+  packaging: string;
+  setPackaging: (value: string) => void;
+  clear: () => void;
+  hasFilters: boolean;
+  compact?: boolean;
+}) {
+  return (
+    <div className={compact ? "mobile-filter-controls" : "filter-controls"}>
+      <div className="filter-field">
+        {!compact && <span className="filter-label">Genre</span>}
+        <NativeSelect aria-label="Filter by genre" value={genre} onChange={(event) => setGenre(event.target.value)}>
+          <NativeSelectOption value="All">All genres</NativeSelectOption>
+          {genres.map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
+      <div className="filter-field director-filter">
+        {!compact && <span className="filter-label">Director</span>}
+        <NativeSelect aria-label="Filter by director" value={director} onChange={(event) => setDirector(event.target.value)}>
+          <NativeSelectOption value="All">All directors</NativeSelectOption>
+          {directors.map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
+      {tab !== "library" && (
+        <>
+          <div className="filter-field">
+            {!compact && <span className="filter-label">Format</span>}
+            <NativeSelect aria-label="Filter by format" value={format} onChange={(event) => setFormat(event.target.value)}>
+              {FORMATS.map((value) => <NativeSelectOption key={value} value={value}>{value === "All" ? "All formats" : value}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
+          <div className="filter-field packaging-filter">
+            {!compact && <span className="filter-label">Packaging</span>}
+            <NativeSelect aria-label="Filter by packaging" value={packaging} onChange={(event) => setPackaging(event.target.value)}>
+              {PACKAGINGS.map((value) => <NativeSelectOption key={value} value={value}>{value === "All" ? "All versions" : value}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
+        </>
+      )}
+      {!compact && (
+        <Button className="clear-filters" type="button" variant="outline" size="sm" disabled={!hasFilters} onClick={clear}>Clear filters</Button>
+      )}
+    </div>
+  );
+}
+
+function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, rating, inTopFour, onOpen, onOpenFilm, onAdd, onRate, onToggleTopFour }: {
+  record: CatalogueRecord;
+  accession: AccessionMark;
+  view: ViewMode;
+  owned?: boolean;
+  wanted?: boolean;
+  matchedArtworkUrl?: string;
+  rating: number;
+  inTopFour: boolean;
+  onOpen: () => void;
+  onOpenFilm: () => void;
+  onAdd: (status: ShelfStatus) => void;
+  onRate: (value: number) => void;
+  onToggleTopFour: () => void;
+}) {
+  const isLibrary = record.kind === "library";
+  const item = record.kind === "item" ? record.item : null;
+  const title = isLibrary ? record.film.title : item!.title;
+  const year = isLibrary ? record.film.year : item!.year;
+  const director = isLibrary ? record.film.director : item!.director;
+  const genre = isLibrary ? record.film.genre : item!.genre;
+  const artworkUrl = isLibrary ? record.film.artworkUrl : item?.artworkUrl || matchedArtworkUrl;
+
+  return (
+    <article className={`film-card ${view === "list" ? "film-card-list" : "film-card-grid"}`}>
+      <div className="cover-wrap">
+        <button className="cover-button" type="button" onClick={onOpenFilm} aria-label={`Open ${title}`}>
+          <CoverImage title={title} year={year} artworkUrl={artworkUrl} />
+        </button>
+        <div className="cover-actions">
+          {isLibrary ? (
+            <>
+              <button type="button" className={owned ? "quick-action active" : "quick-action"} onClick={() => onAdd("owned")} aria-label={`Add ${title} to collection`}>
+                {owned ? <Check /> : <Plus />}<span>{owned ? "Owned" : "Collect"}</span>
+              </button>
+              <button type="button" className={wanted ? "quick-action active teal" : "quick-action teal"} onClick={() => onAdd("wanted")} aria-label={`Add ${title} to wantlist`}>
+                {wanted ? <Check /> : <Bookmark />}<span>{wanted ? "Wanted" : "Want"}</span>
+              </button>
+            </>
+          ) : (
+            <button type="button" className="quick-action edit-action" onClick={onOpen} aria-label={`Edit ${title}`}><Pencil /><span>Edit</span></button>
+          )}
+        </div>
+      </div>
+      <div className="film-info">
+        <Accession kind={accession.kind} number={accession.number} />
+        <button type="button" className="film-title" onClick={onOpenFilm}>{title}</button>
+        <p className="film-byline">{year || "Year unknown"}{director ? ` · ${director}` : ""}</p>
+        <div className="film-personal-tools">
+          <StarRating value={rating} onChange={onRate} label={title} />
+          <button type="button" className={inTopFour ? "top-four-toggle selected" : "top-four-toggle"} onClick={onToggleTopFour} aria-pressed={inTopFour} aria-label={`${inTopFour ? "Remove" : "Add"} ${title} ${inTopFour ? "from" : "to"} Top Four`}><Heart aria-hidden="true" /> <span>Top 4</span></button>
+        </div>
+        <div className="film-meta">
+          {item && <FormatBadge format={item.format} />}
+          {genre && <span className="meta-badge genre-badge">{genre}</span>}
+          {item?.packaging && item.packaging !== "Standard" && <span className="meta-badge neutral-badge">{item.packaging}</span>}
+          {item?.region && <span className={item.region === "A" ? "meta-badge region-warning" : "meta-badge neutral-badge"}>Region {item.region}</span>}
+        </div>
+        {item?.edition && <p className="edition-line">{item.edition}</p>}
+        {item && (item.label || item.country || item.pressingYear || item.discCount) && <p className="edition-line">{[item.label, item.country, item.pressingYear, item.discCount && `${item.discCount} disc${item.discCount === "1" ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
+        {item?.notes && <p className="notes-line">{item.notes}</p>}
+        {view === "list" && item?.price !== undefined && <p className="price-line">Paid {money.format(item.price)}</p>}
+      </div>
+    </article>
+  );
+}
+
+function ProfilePoster({ title, year, director, artworkUrl, accession, rating, favourite, onRate, onToggleFavourite, onOpen }: {
+  title: string;
+  accession: AccessionMark;
+  year?: number;
+  director?: string;
+  artworkUrl?: string;
+  rating: number;
+  favourite: boolean;
+  onRate: (value: number) => void;
+  onToggleFavourite: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <article className="profile-poster">
+      <div className="profile-poster-art">
+        <button type="button" className="cover-button" onClick={onOpen} aria-label={`Open ${title}`}><CoverImage title={title} year={year} artworkUrl={artworkUrl} /></button>
+        <button type="button" className={favourite ? "profile-heart selected" : "profile-heart"} onClick={onToggleFavourite} aria-label={`${favourite ? "Remove" : "Add"} ${title} ${favourite ? "from" : "to"} Top Four`}><Heart aria-hidden="true" /></button>
+      </div>
+      <Accession kind={accession.kind} number={accession.number} />
+      <button type="button" className="film-title" onClick={onOpen}>{title}</button>
+      <p className="film-byline">{year || "Year unknown"}{director ? ` · ${director}` : ""}</p>
+      <StarRating value={rating} onChange={onRate} label={title} />
+    </article>
+  );
+}
+
+export default function Home() {
+  const [items, setItems] = useState<DiscItem[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  const [backupMessage, setBackupMessage] = useState("");
+  const [dataToolsOpen, setDataToolsOpen] = useState(false);
+  const canSave = useRef(false);
+  const savedSnapshot = useRef<string | null>(null);
+  const restoreInput = useRef<HTMLInputElement>(null);
+  const [tab, setTab] = useState<ShelfTab>("home");
+  const [ratings, setRatings] = useState<RatingMap>({});
+  const [topFour, setTopFour] = useState<string[]>([]);
+  const [posterChoices, setPosterChoices] = useState<PosterChoices>({});
+  const [uploadError, setUploadError] = useState("");
+  const [profileMessage, setProfileMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const [genre, setGenre] = useState("All");
+  const [director, setDirector] = useState("All");
+  const [format, setFormat] = useState("All");
+  const [packaging, setPackaging] = useState("All");
+  const [sort, setSort] = useState("added");
+  const [view, setView] = useState<ViewMode>("grid");
+  const [page, setPage] = useState(1);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<DraftItem>(() => blankDraft());
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [route, setRoute] = useState<AppRoute>({ kind: "tab" });
+  useEffect(() => {
+    const sync = () => setRoute(parseRoute(window.location.hash));
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  function openFilm(key: string) {
+    window.location.hash = `/film/${encodeURIComponent(key)}`;
+    window.scrollTo({ top: 0 });
+  }
+  function openPerson(slug: string) {
+    window.location.hash = `/person/${encodeURIComponent(slug)}`;
+    window.scrollTo({ top: 0 });
+  }
+  function leaveRoute() {
+    window.location.hash = "";
+    setRoute({ kind: "tab" });
+    window.scrollTo({ top: 0 });
+  }
+  // Film and person pages belong to the library, so its tab stays lit there.
+  const navTab: ShelfTab = route.kind === "tab" ? tab : "library";
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("items");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error("Invalid stored collection");
+        const restored = parsed.map(itemFromUnknown);
+        if (restored.some((item) => !item)) throw new Error("Unrecognised stored item");
+        setItems(restored as DiscItem[]);
+        savedSnapshot.current = JSON.stringify(restored);
+      } else savedSnapshot.current = "[]";
+      canSave.current = true;
+      const storedView = localStorage.getItem(VIEW_KEY);
+      if (storedView === "list" || storedView === "grid") setView(storedView);
+      const storedRatings: unknown = JSON.parse(localStorage.getItem(RATINGS_KEY) || "{}");
+      if (storedRatings && typeof storedRatings === "object" && !Array.isArray(storedRatings)) {
+        const isHalfStar = (entry: [string, unknown]): entry is [string, number] => {
+          const value = entry[1];
+          return typeof value === "number" && value >= 0.5 && value <= 5 && value * 2 === Math.round(value * 2);
+        };
+        const cleanRatings: RatingMap = Object.fromEntries(Object.entries(storedRatings).filter(isHalfStar));
+        setRatings(cleanRatings);
+      }
+      const storedChoices: unknown = JSON.parse(localStorage.getItem(POSTER_CHOICE_KEY) || "{}");
+      if (storedChoices && typeof storedChoices === "object" && !Array.isArray(storedChoices)) {
+        setPosterChoices(Object.fromEntries(Object.entries(storedChoices).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1]))));
+      }
+      const storedTopFour = JSON.parse(localStorage.getItem(TOP_FOUR_KEY) || "[]");
+      if (Array.isArray(storedTopFour)) setTopFour(storedTopFour.filter((value): value is string => typeof value === "string").slice(0, 4));
+    } catch {
+      canSave.current = false;
+      setStorageError("Saved data could not be read. It has been left untouched. Download a backup before restoring or changing anything.");
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || !canSave.current) return;
+    const snapshot = JSON.stringify(items);
+    if (snapshot === savedSnapshot.current) return;
+    try {
+      // Retain a separate last-good copy before replacing the main record.
+      const previous = localStorage.getItem(STORAGE_KEY);
+      if (previous) localStorage.setItem(`${STORAGE_KEY}:recovery`, previous);
+      localStorage.setItem(STORAGE_KEY, snapshot);
+      savedSnapshot.current = snapshot;
+      setStorageError("");
+    } catch {
+      setStorageError("This change could not be saved on this device. Download a backup now before closing or updating the app.");
+    }
+  }, [hydrated, items]);
+
+  useEffect(() => {
+    if (hydrated) { try { localStorage.setItem(VIEW_KEY, view); } catch { /* Optional preference. */ } }
+  }, [hydrated, view]);
+
+  useEffect(() => {
+    if (!hydrated || !canSave.current) return;
+    try { localStorage.setItem(RATINGS_KEY, JSON.stringify(ratings)); } catch { setStorageError("Your ratings could not be saved on this device. Download a backup before closing the app."); }
+  }, [hydrated, ratings]);
+
+  useEffect(() => {
+    if (!hydrated || !canSave.current) return;
+    try { localStorage.setItem(TOP_FOUR_KEY, JSON.stringify(topFour)); } catch { setStorageError("Your Top Four could not be saved on this device. Download a backup before closing the app."); }
+  }, [hydrated, topFour]);
+
+  useEffect(() => {
+    if (!hydrated || !canSave.current) return;
+    try { localStorage.setItem(POSTER_CHOICE_KEY, JSON.stringify(posterChoices)); } catch { setStorageError("Your poster choices could not be saved on this device."); }
+  }, [hydrated, posterChoices]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [tab, query, genre, director, format, packaging, sort]);
+
+  const ownedItems = useMemo(() => items.filter((item) => item.status === "owned"), [items]);
+  const wantedItems = useMemo(() => items.filter((item) => item.status === "wanted"), [items]);
+
+  const currentMetadata = useMemo(() => {
+    if (tab === "library") return { genres: uniqueSorted(FILM_LIBRARY.map((film) => film.genre)), directors: uniqueSorted(FILM_LIBRARY.map((film) => film.director)) };
+    const source = tab === "home" ? ownedItems : items.filter((item) => item.status === tab);
+    return { genres: uniqueSorted(source.map((item) => item.genre)), directors: uniqueSorted(source.map((item) => item.director)) };
+  }, [items, ownedItems, tab]);
+
+  const ownedOrder = useMemo(() => {
+    const map = new Map<string, number>();
+    [...ownedItems].sort((a, b) => a.addedAt - b.addedAt).forEach((item, index) => map.set(item.id, index + 1));
+    return map;
+  }, [ownedItems]);
+
+  const records = useMemo<CatalogueRecord[]>(() => {
+    const source: CatalogueRecord[] = tab === "home"
+      ? []
+      : tab === "library"
+      ? FILM_LIBRARY.map((film) => ({ kind: "library", key: filmKey(film.title, film.year), film }))
+      : items.filter((item) => item.status === tab).map((item) => ({ kind: "item", key: item.id, item, shelfNumber: item.status === "owned" ? ownedOrder.get(item.id) : undefined }));
+
+    const needle = normaliseTitle(query);
+    const filtered = source.filter((record) => {
+      const item = record.kind === "item" ? record.item : null;
+      const film = record.kind === "library" ? record.film : null;
+      const title = film?.title || item!.title;
+      const itemDirector = film?.director || item!.director;
+      const itemGenre = film?.genre || item!.genre;
+      const haystack = normaliseTitle([title, itemDirector, itemGenre, item?.edition, item?.notes].filter(Boolean).join(" "));
+      if (needle && !haystack.includes(needle)) return false;
+      if (genre !== "All" && itemGenre !== genre) return false;
+      if (director !== "All" && itemDirector !== director) return false;
+      if (item && format !== "All" && item.format !== format) return false;
+      if (item && packaging !== "All" && item.packaging !== packaging) return false;
+      return true;
+    });
+
+    return filtered.sort((a, b) => {
+      const aItem = a.kind === "item" ? a.item : null;
+      const bItem = b.kind === "item" ? b.item : null;
+      const aFilm = a.kind === "library" ? a.film : null;
+      const bFilm = b.kind === "library" ? b.film : null;
+      const aTitle = aFilm?.title || aItem!.title;
+      const bTitle = bFilm?.title || bItem!.title;
+      const aYear = aFilm?.year || aItem?.year || 0;
+      const bYear = bFilm?.year || bItem?.year || 0;
+      if (sort === "az") return aTitle.localeCompare(bTitle);
+      if (sort === "year-new") return bYear - aYear;
+      if (sort === "year-old") return aYear - bYear;
+      if (sort === "price") return (bItem?.price || 0) - (aItem?.price || 0);
+      return (bItem?.addedAt || 0) - (aItem?.addedAt || 0);
+    });
+  }, [director, format, genre, items, ownedOrder, packaging, query, sort, tab]);
+
+  const statusByFilm = useMemo(() => {
+    const map = new Map<string, Set<ShelfStatus>>();
+    items.forEach((item) => {
+      const key = filmKey(item.title, item.year);
+      if (!map.has(key)) map.set(key, new Set());
+      map.get(key)?.add(item.status);
+    });
+    return map;
+  }, [items]);
+
+  const libraryArtworkByFilm = useMemo(() => {
+    const map = new Map<string, string>();
+    FILM_LIBRARY.forEach((film) => {
+      if (film.artworkUrl) map.set(filmKey(film.title, film.year), film.artworkUrl);
+    });
+    return map;
+  }, []);
+
+  const filmReferenceByKey = useMemo(() => {
+    const map = new Map<string, FilmReference>();
+    FILM_LIBRARY.forEach((film) => map.set(filmKey(film.title, film.year), film));
+    items.forEach((item) => {
+      const key = filmKey(item.title, item.year);
+      if (!map.has(key)) map.set(key, { title: item.title, year: item.year || 0, director: item.director, genre: item.genre, artworkUrl: item.artworkUrl });
+    });
+    return map;
+  }, [items]);
+
+  // Owned editions carry their accession number; anything else its catalogue number.
+  function accessionForFilm(key: string): AccessionMark {
+    const ownedEdition = ownedItems.find((item) => filmKey(item.title, item.year) === key);
+    return ownedEdition ? { kind: "acc", number: ownedOrder.get(ownedEdition.id) } : { kind: "cat", number: catalogueNumber(key) };
+  }
+
+  const topFourFilms = useMemo(() => topFour.map((key) => ({ key, film: filmReferenceByKey.get(key) })).filter((entry): entry is { key: string; film: FilmReference } => Boolean(entry.film)), [topFour, filmReferenceByKey]);
+  const recentOwned = useMemo(() => [...ownedItems].sort((a, b) => b.addedAt - a.addedAt).slice(0, 6), [ownedItems]);
+  // Posters for the dimmed wall behind the Home headline: Top Four first, then
+  // recent additions, only films that already have artwork.
+  const heroWall = useMemo(() => {
+    const seen = new Set<string>();
+    const wall: { key: string; title: string; year?: number; artworkUrl: string }[] = [];
+    const add = (key: string, title: string, year: number | undefined, artworkUrl?: string) => {
+      if (!artworkUrl || seen.has(key) || wall.length >= 9) return;
+      seen.add(key);
+      wall.push({ key, title, year, artworkUrl });
+    };
+    topFourFilms.forEach(({ key, film }) => add(key, film.title, film.year || undefined, isUploadedImage(film.artworkUrl) ? film.artworkUrl : libraryArtworkByFilm.get(key)));
+    [...ownedItems].sort((a, b) => b.addedAt - a.addedAt).forEach((item) => {
+      const key = filmKey(item.title, item.year);
+      add(key, item.title, item.year, isUploadedImage(item.artworkUrl) ? item.artworkUrl : libraryArtworkByFilm.get(key));
+    });
+    return wall;
+  }, [topFourFilms, ownedItems, libraryArtworkByFilm]);
+  const ratedValues = Object.values(ratings);
+  const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
+
+  const pageCount = tab === "library" ? Math.max(1, Math.ceil(records.length / PAGE_SIZE)) : 1;
+  const visibleRecords = tab === "library" ? records.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : records;
+  const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All");
+
+  function clearFilters() {
+    setQuery("");
+    setGenre("All");
+    setDirector("All");
+    setFormat("All");
+    setPackaging("All");
+  }
+
+  function changeTab(value: string) {
+    const next = value as ShelfTab;
+    if (route.kind !== "tab") leaveRoute();
+    setTab(next);
+    setGenre("All");
+    setDirector("All");
+    setFormat("All");
+    setPackaging("All");
+    setSort(next === "library" ? "az" : "added");
+    setProfileMessage("");
+  }
+
+  function updateRating(key: string, value: number) {
+    setRatings((current) => {
+      if (!value) {
+        const next = { ...current };
+        delete next[key];
+        return next;
+      }
+      return { ...current, [key]: value };
+    });
+  }
+
+  function toggleTopFour(key: string) {
+    setTopFour((current) => {
+      if (current.includes(key)) {
+        setProfileMessage("Removed from your Top Four.");
+        return current.filter((entry) => entry !== key);
+      }
+      if (current.length >= 4) {
+        setProfileMessage("Your Top Four is full. Remove one before adding another.");
+        return current;
+      }
+      setProfileMessage("Added to your Top Four.");
+      return [...current, key];
+    });
+  }
+
+  function browseFilm(title: string) {
+    changeTab("library");
+    setQuery(title);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openBlankEditor() {
+    setEditingId(null);
+    setDraft(blankDraft(tab === "wanted" ? "wanted" : "owned"));
+    setEditorOpen(true);
+  }
+
+  function openLibraryEditor(film: FilmReference, status: ShelfStatus) {
+    const existing = items.find((item) => item.status === status && filmKey(item.title, item.year) === filmKey(film.title, film.year));
+    if (existing) {
+      openItemEditor(existing);
+      return;
+    }
+    setEditingId(null);
+    setDraft({ ...blankDraft(status), title: film.title, year: String(film.year), director: film.director, genre: film.genre, artworkUrl: "" });
+    setEditorOpen(true);
+  }
+
+  function openItemEditor(item: DiscItem) {
+    setEditingId(item.id);
+    setDraft({
+      status: item.status,
+      title: item.title,
+      year: item.year ? String(item.year) : "",
+      director: item.director,
+      genre: item.genre,
+      format: item.format,
+      packaging: item.packaging,
+      edition: item.edition,
+      region: item.region,
+      price: item.price !== undefined ? String(item.price) : "",
+      date: item.date,
+      notes: item.notes,
+      label: item.label,
+      pressingYear: item.pressingYear,
+      country: item.country,
+      discCount: item.discCount,
+      extras: item.extras,
+      artworkUrl: isUploadedImage(item.artworkUrl) ? item.artworkUrl : "",
+    });
+    setEditorOpen(true);
+  }
+
+  function saveItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = draft.title.trim();
+    if (!title) return;
+    const existing = editingId ? items.find((item) => item.id === editingId) : undefined;
+    const yearValue = Number(draft.year);
+    const priceValue = Number(draft.price);
+    const item: DiscItem = {
+      id: existing?.id || crypto.randomUUID(),
+      status: draft.status,
+      title,
+      year: Number.isFinite(yearValue) && yearValue > 1800 ? yearValue : undefined,
+      director: draft.director.trim(),
+      genre: draft.genre.trim(),
+      format: draft.format,
+      packaging: draft.packaging,
+      edition: draft.edition.trim(),
+      region: draft.region,
+      price: draft.status === "owned" && draft.price !== "" && Number.isFinite(priceValue) ? priceValue : undefined,
+      date: draft.status === "owned" ? draft.date : "",
+      notes: draft.notes.trim(),
+      label: draft.label.trim(),
+      pressingYear: draft.pressingYear.trim(),
+      country: draft.country.trim(),
+      discCount: draft.discCount.trim(),
+      extras: draft.extras.trim(),
+      artworkUrl: isUploadedImage(draft.artworkUrl) ? draft.artworkUrl : "",
+      addedAt: existing?.addedAt || Date.now(),
+    };
+    setItems((current) => existing ? current.map((entry) => entry.id === existing.id ? item : entry) : [item, ...current]);
+    setEditorOpen(false);
+  }
+
+  function deleteItem() {
+    if (!editingId) return;
+    setItems((current) => current.filter((item) => item.id !== editingId));
+    setDeleteOpen(false);
+    setEditorOpen(false);
+  }
+
+  function exportCollection(status: ShelfStatus = "owned") {
+    const rows = [...(status === "wanted" ? wantedItems : ownedItems)].sort((a, b) => a.addedAt - b.addedAt);
+    if (!rows.length) return;
+
+    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", "My rating", "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
+    const values = rows.map((item, index) => [
+      index + 1,
+      item.title,
+      item.year,
+      item.director,
+      item.genre,
+      ratings[filmKey(item.title, item.year)],
+      item.format,
+      item.packaging,
+      item.edition,
+      item.region,
+      item.label,
+      item.country,
+      item.pressingYear,
+      item.discCount,
+      item.extras,
+      item.price,
+      item.date,
+      item.notes,
+      isUploadedImage(item.artworkUrl) ? "Uploaded image" : "",
+    ]);
+    const csv = [headings, ...values].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `shelf-${status === "wanted" ? "wantlist" : "collection"}-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadBackup() {
+    let unreadableData: string | null = null;
+    try { if (!canSave.current) unreadableData = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("items"); } catch {}
+    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour, posterChoices, unreadableData };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `shelf-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function restoreBackup(file: File) {
+    try {
+      if (file.size > 20 * 1024 * 1024) throw new Error("Backup exceeds 20 MB.");
+      const data = JSON.parse(await file.text());
+      const records = Array.isArray(data) ? data : data.app === "disc-archive" && (data.version === 1 || data.version === 2) ? data.items : null;
+      if (!Array.isArray(records)) throw new Error("Choose a Shelf JSON backup.");
+      const restored = records.map(itemFromUnknown);
+      if (restored.some((item) => !item)) throw new Error("The backup contains invalid entries. Nothing was imported.");
+      if (!canSave.current) throw new Error("Existing saved data needs recovery first; it has not been overwritten.");
+      const merged = new Map(items.map((item) => [item.id, item]));
+      let added = 0;
+      for (const item of restored as DiscItem[]) {
+        if (!merged.has(item.id)) { merged.set(item.id, item); added++; }
+      }
+      setItems(Array.from(merged.values()));
+      if (!Array.isArray(data) && data.version === 2) {
+        if (data.ratings && typeof data.ratings === "object" && !Array.isArray(data.ratings)) {
+          setRatings((current) => ({ ...data.ratings, ...current }));
+        }
+        if (data.posterChoices && typeof data.posterChoices === "object" && !Array.isArray(data.posterChoices)) {
+          const restoredChoices = Object.fromEntries(Object.entries(data.posterChoices as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1])));
+          setPosterChoices((current) => ({ ...restoredChoices, ...current }));
+        }
+        if (Array.isArray(data.topFour) && !topFour.length) setTopFour(data.topFour.filter((value: unknown): value is string => typeof value === "string").slice(0, 4));
+      }
+      setBackupMessage(`Restored ${added} entries. Existing entries were kept.`);
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : "Unable to restore this backup.");
+    }
+  }
+
+  const sortOptions = tab === "library"
+    ? [["az", "Title A–Z"], ["year-new", "Year: newest"], ["year-old", "Year: oldest"]]
+    : tab === "owned"
+      ? [["added", "Recently added"], ["az", "Title A–Z"], ["price", "Price: high to low"]]
+      : [["added", "Recently added"], ["az", "Title A–Z"]];
+
+  return (
+    <PosterChoiceContext.Provider value={posterChoices}>
+    <div className="site-frame" id="catalogue">
+      <header className="site-header">
+        <div className="header-main">
+          <button type="button" className="brand-lockup" onClick={() => changeTab("home")} aria-label="Open Shelf home">
+            <span className="brand-disc"><Disc3 aria-hidden="true" /></span>
+            <div><span className="brand-name">SHELF</span><span className="brand-subtitle">YOUR FILMS. YOUR EDITIONS.</span></div>
+          </button>
+          <div className="header-actions">
+            <Button type="button" variant="ghost" className="settings-button" onClick={() => setDataToolsOpen((value) => !value)} aria-expanded={dataToolsOpen}><Settings /> <span>Settings</span></Button>
+            <Button type="button" className="add-title-button" onClick={openBlankEditor}><Plus /> <span>Add title</span></Button>
+          </div>
+        </div>
+        <Tabs value={navTab} onValueChange={changeTab} className="catalogue-tabs">
+          <TabsList variant="line" className="catalogue-tabs-list">
+            <TabsTrigger value="home"><HomeIcon /> Home</TabsTrigger>
+            <TabsTrigger value="owned">Collection <span className="tab-count">{ownedItems.length}</span></TabsTrigger>
+            <TabsTrigger value="wanted">Wantlist <span className="tab-count">{wantedItems.length}</span></TabsTrigger>
+            <TabsTrigger value="library" onClick={() => { if (route.kind !== "tab") changeTab("library"); }}>Film Library <span className="tab-count">{FILM_LIBRARY.length}</span></TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </header>
+
+      <main className={tab === "home" && route.kind === "tab" ? "home-shell" : "catalogue-shell"}>
+        {route.kind === "film" && <FilmDetail
+          filmId={route.key}
+          items={items}
+          rating={ratings[route.key] || 0}
+          inTopFour={topFour.includes(route.key)}
+          onRate={(value) => updateRating(route.key, value)}
+          onToggleTopFour={() => toggleTopFour(route.key)}
+          onBack={leaveRoute}
+          onOpenFilm={openFilm}
+          onOpenPerson={openPerson}
+          onAddEdition={(film, status) => openLibraryEditor(film, status)}
+          onEditItem={openItemEditor}
+          accessionFor={(item) => ownedOrder.get(item.id)}
+          chosenPoster={posterChoices[route.key]}
+          onChoosePoster={(path) => setPosterChoices((current) => {
+            const next = { ...current };
+            if (path) next[route.key] = path;
+            else delete next[route.key];
+            return next;
+          })}
+          renderPoster={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
+        />}
+        {route.kind === "person" && <PersonDetail
+          slug={route.slug}
+          onBack={leaveRoute}
+          onOpenFilm={openFilm}
+          renderPoster={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
+        />}
+        {route.kind === "tab" && <>
+        {storageError && <p role="alert" className="data-warning">{storageError}</p>}
+        {dataToolsOpen && <section className="backup-panel settings-panel" aria-label="App settings, backup and restore">
+          <div><p className="eyebrow">App &amp; data</p><strong>Keep your shelf safe</strong><p>Your collection, ratings and Top Four are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
+          <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button><Button variant="outline" onClick={() => exportCollection("owned")} disabled={!ownedItems.length}><Download /> Export collection</Button><Button variant="outline" onClick={() => exportCollection("wanted")} disabled={!wantedItems.length}><Download /> Export wantlist</Button></div>
+          <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
+          <p className="results-note">Backup includes both lists, editions, ratings, Top Four, notes and cover links. Restore adds missing entries and keeps existing entries.</p>
+          {backupMessage && <p role="status">{backupMessage}</p>}
+        </section>}
+        {tab === "home" ? (
+          <div className="profile-page">
+            <section className="profile-hero">
+              {heroWall.length >= 3 && <div className="hero-wall" aria-hidden="true">{heroWall.map((film) => <div key={film.key} className="hero-wall-poster"><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></div>)}</div>}
+              <div>
+                <p className="eyebrow">My Shelf</p>
+                <h1>Your films, in your order.</h1>
+                <p>Rate what you have seen, shape your Top Four and keep the physical editions that matter to you.</p>
+              </div>
+              <div className="profile-stats" aria-label="Shelf summary">
+                <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
+                <div><strong>{wantedItems.length}</strong><span>Wanted</span></div>
+                <div><strong>{ratedValues.length}</strong><span>Rated</span></div>
+                <div><strong>{personalAverage ? personalAverage.toFixed(1) : "—"}</strong><span>Average</span></div>
+              </div>
+            </section>
+
+            <section className="home-section favourites-section">
+              <div className="home-section-heading"><div><p className="eyebrow">Profile</p><h2>Your Top Four</h2></div><button type="button" onClick={() => changeTab("library")}>Browse films</button></div>
+              <p className="section-intro">Choose the four films you want at the front of your shelf. Use the heart beside any film’s rating.</p>
+              {profileMessage && <p className="profile-message" role="status">{profileMessage}</p>}
+              <div className="top-four-grid">
+                {topFourFilms.map(({ key, film }) => <ProfilePoster key={key} accession={accessionForFilm(key)} title={film.title} year={film.year || undefined} director={film.director} artworkUrl={film.artworkUrl} rating={ratings[key] || 0} favourite onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleTopFour(key)} onOpen={() => openFilm(key)} />)}
+                {Array.from({ length: Math.max(0, 4 - topFourFilms.length) }).map((_, index) => <button type="button" className="top-four-empty" key={index} onClick={() => changeTab("library")}><Plus aria-hidden="true" /><span>Choose a favourite</span></button>)}
+              </div>
+            </section>
+
+            <section className="home-section recent-section">
+              <div className="home-section-heading"><div><p className="eyebrow">On your shelf</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
+              {recentOwned.length ? <div className="recent-grid">{recentOwned.map((item) => {
+                const key = filmKey(item.title, item.year);
+                return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} rating={ratings[key] || 0} favourite={topFour.includes(key)} onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleTopFour(key)} onOpen={() => openFilm(key)} />;
+              })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
+            </section>
+          </div>
+        ) : (<>
+        <section className="search-strip" aria-label="Search and view controls">
+          <div className="search-box"><Search aria-hidden="true" /><Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tab === "library" ? `Search ${FILM_LIBRARY.length.toLocaleString()} films, directors or genres` : `Search your ${tab === "owned" ? "collection" : "wantlist"}`} aria-label="Search catalogue" /></div>
+          <div className="view-switch" aria-label="Choose view">
+            <Button type="button" size="icon-sm" variant={view === "grid" ? "default" : "ghost"} onClick={() => setView("grid")} aria-label="Grid view" aria-pressed={view === "grid"}><Grid3X3 /></Button>
+            <Button type="button" size="icon-sm" variant={view === "list" ? "default" : "ghost"} onClick={() => setView("list")} aria-label="List view" aria-pressed={view === "list"}><ListIcon /></Button>
+          </div>
+        </section>
+
+        <div className="mobile-filters">
+          <FilterControls compact tab={tab} genres={currentMetadata.genres} directors={currentMetadata.directors} genre={genre} setGenre={setGenre} director={director} setDirector={setDirector} format={format} setFormat={setFormat} packaging={packaging} setPackaging={setPackaging} clear={clearFilters} hasFilters={hasFilters} />
+        </div>
+
+        <div className="catalogue-workspace">
+          <aside className="filter-panel" aria-label="Catalogue filters">
+            <div className="filter-heading"><span>Filter</span><span>{records.length} results</span></div>
+            <FilterControls tab={tab} genres={currentMetadata.genres} directors={currentMetadata.directors} genre={genre} setGenre={setGenre} director={director} setDirector={setDirector} format={format} setFormat={setFormat} packaging={packaging} setPackaging={setPackaging} clear={clearFilters} hasFilters={hasFilters} />
+            <div className="index-note"><span className="index-rule" /><strong>{FILM_LIBRARY.length} films indexed</strong><p>The reference library supplies film details and bundled poster artwork.</p></div>
+          </aside>
+
+          <section className="results-panel" aria-live="polite">
+            <div className="results-heading">
+              <div><p className="eyebrow">{tab === "owned" ? "My collection" : tab === "wanted" ? "My wantlist" : "Reference index"}</p><h1>{tab === "owned" ? "Collected editions" : tab === "wanted" ? "Titles to find" : "Film library"}</h1>{tab === "library" && <p className="results-note">Browse the reference list, then add a specific DVD or Blu-ray edition to your shelf.</p>}</div>
+              <div className="results-tools"><span>{records.length} {records.length === 1 ? "title" : "titles"}</span><NativeSelect aria-label="Sort titles" value={sort} onChange={(event) => setSort(event.target.value)}>{sortOptions.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></div>
+            </div>
+
+            {!hydrated && tab !== "library" ? (
+              <div className={view === "grid" ? "cover-grid" : "cover-list"}>{Array.from({ length: 8 }).map((_, index) => <Skeleton key={index} className="catalogue-skeleton" />)}</div>
+            ) : visibleRecords.length ? (
+              <>
+                <div className={view === "grid" ? "cover-grid" : "cover-list"}>
+                  {visibleRecords.map((record) => {
+                    const statuses = record.kind === "library" ? statusByFilm.get(record.key) : undefined;
+                    const matchedArtworkUrl = record.kind === "item" ? libraryArtworkByFilm.get(filmKey(record.item.title, record.item.year)) : undefined;
+                    const key = record.kind === "library" ? record.key : filmKey(record.item.title, record.item.year);
+                    const accession: AccessionMark = record.kind === "item" && record.item.status === "owned" ? { kind: "acc", number: record.shelfNumber } : { kind: "cat", number: catalogueNumber(key) };
+                    return <FilmCard key={record.key} record={record} view={view} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={ratings[key] || 0} inTopFour={topFour.includes(key)} onRate={(value) => updateRating(key, value)} onToggleTopFour={() => toggleTopFour(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
+                  })}
+                </div>
+                {tab === "library" && pageCount > 1 && (
+                  <div className="pagination-row"><Pagination><PaginationContent><PaginationItem><PaginationPrevious href="#catalogue" aria-disabled={page === 1} className={page === 1 ? "pointer-events-none opacity-40" : ""} onClick={(event) => { event.preventDefault(); setPage((current) => Math.max(1, current - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></PaginationItem><PaginationItem><span className="page-readout">Page {page} of {pageCount}</span></PaginationItem><PaginationItem><PaginationNext href="#catalogue" aria-disabled={page === pageCount} className={page === pageCount ? "pointer-events-none opacity-40" : ""} onClick={(event) => { event.preventDefault(); setPage((current) => Math.min(pageCount, current + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }} /></PaginationItem></PaginationContent></Pagination></div>
+                )}
+              </>
+            ) : (
+              <Empty className="catalogue-empty">
+                <EmptyHeader><EmptyMedia variant="icon"><Film /></EmptyMedia><EmptyTitle>{hasFilters ? "No matching titles" : tab === "owned" ? "Your shelf is empty" : tab === "wanted" ? "Your wantlist is empty" : "No films found"}</EmptyTitle><EmptyDescription>{hasFilters ? "Try clearing a filter or changing your search." : tab === "owned" ? "Add your first DVD or Blu-ray, or choose one from the film library." : "Add a title when you spot an edition you want to track down."}</EmptyDescription></EmptyHeader>
+                <EmptyContent>{hasFilters ? <Button type="button" variant="outline" onClick={clearFilters}>Clear filters</Button> : <div className="empty-actions"><Button type="button" onClick={openBlankEditor}><Plus /> Add title</Button>{tab !== "library" && <Button type="button" variant="outline" onClick={() => changeTab("library")}>Browse film library</Button>}</div>}</EmptyContent>
+              </Empty>
+            )}
+            <p className="artwork-credit">Poster artwork from <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">TMDB</a>, bundled with Shelf. Images remain the property of their respective owners.</p>
+          </section>
+        </div>
+        </>)}
+        </>}
+      </main>
+
+      <nav className="mobile-bottom-nav" aria-label="Primary navigation">
+        <button type="button" className={navTab === "home" ? "active" : ""} aria-current={navTab === "home" ? "page" : undefined} onClick={() => changeTab("home")}><HomeIcon /><span>Home</span></button>
+        <button type="button" className={navTab === "owned" ? "active" : ""} aria-current={navTab === "owned" ? "page" : undefined} onClick={() => changeTab("owned")}><Disc3 /><span>Collection</span></button>
+        <button type="button" className="mobile-add" onClick={openBlankEditor} aria-label="Add title"><CirclePlus aria-hidden="true" /><span>Add</span></button>
+        <button type="button" className={navTab === "wanted" ? "active" : ""} aria-current={navTab === "wanted" ? "page" : undefined} onClick={() => changeTab("wanted")}><Bookmark /><span>Wantlist</span></button>
+        <button type="button" className={navTab === "library" ? "active" : ""} aria-current={navTab === "library" ? "page" : undefined} onClick={() => changeTab("library")}><LibraryBig /><span>Library</span></button>
+      </nav>
+
+      <Sheet open={editorOpen} onOpenChange={setEditorOpen}>
+        <SheetContent className="editor-sheet" side="right">
+          <SheetHeader className="editor-header"><SheetTitle>{editingId ? "Edit edition" : "Add an edition"}</SheetTitle><SheetDescription>Record the release you own or want. The library poster is used unless you upload your own image.</SheetDescription></SheetHeader>
+          <form className="edition-form" onSubmit={saveItem}>
+            <div className="form-section">
+              <span className="form-section-label">Shelf</span>
+              <RadioGroup className="status-picker" value={draft.status} onValueChange={(value) => setDraft((current) => ({ ...current, status: value as ShelfStatus }))}>
+                <Label className={draft.status === "owned" ? "status-choice selected" : "status-choice"}><RadioGroupItem value="owned" /><span><strong>Collection</strong><small>I own this edition</small></span></Label>
+                <Label className={draft.status === "wanted" ? "status-choice selected wanted" : "status-choice"}><RadioGroupItem value="wanted" /><span><strong>Wantlist</strong><small>I’m looking for this</small></span></Label>
+              </RadioGroup>
+            </div>
+
+            <div className="form-section">
+              <span className="form-section-label">Film</span>
+              <div className="field-grid">
+                <div className="form-field field-wide"><Label htmlFor="title">Title</Label><Input id="title" required value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder="e.g. Come and See" /></div>
+                <div className="form-field"><Label htmlFor="year">Year</Label><Input id="year" type="number" min="1880" max="2100" inputMode="numeric" value={draft.year} onChange={(event) => setDraft((current) => ({ ...current, year: event.target.value }))} placeholder="1985" /></div>
+                <div className="form-field"><Label htmlFor="genre">Genre</Label><Input id="genre" list="genre-options" value={draft.genre} onChange={(event) => setDraft((current) => ({ ...current, genre: event.target.value }))} placeholder="Drama" /></div>
+                <div className="form-field field-wide"><Label htmlFor="director">Director</Label><Input id="director" list="director-options" value={draft.director} onChange={(event) => setDraft((current) => ({ ...current, director: event.target.value }))} placeholder="Director name" /></div>
+              </div>
+              <datalist id="genre-options">{uniqueSorted(FILM_LIBRARY.map((film) => film.genre)).map((value) => <option key={value} value={value} />)}</datalist>
+              <datalist id="director-options">{uniqueSorted(FILM_LIBRARY.map((film) => film.director)).map((value) => <option key={value} value={value} />)}</datalist>
+            </div>
+
+            <div className="form-section">
+              <span className="form-section-label">Edition</span>
+              <div className="field-grid">
+                <div className="form-field"><Label htmlFor="format">Format</Label><NativeSelect id="format" value={draft.format} onChange={(event) => setDraft((current) => ({ ...current, format: event.target.value }))}>{FORMATS.filter((value) => value !== "All").map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></div>
+                <div className="form-field"><Label htmlFor="packaging">Packaging</Label><NativeSelect id="packaging" value={draft.packaging} onChange={(event) => setDraft((current) => ({ ...current, packaging: event.target.value }))}>{PACKAGINGS.filter((value) => value !== "All").map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></div>
+                <div className="form-field"><Label htmlFor="region">Region</Label><NativeSelect id="region" value={draft.region} onChange={(event) => setDraft((current) => ({ ...current, region: event.target.value }))}><NativeSelectOption value="">Unknown / not listed</NativeSelectOption><NativeSelectOption value="B">Region B</NativeSelectOption><NativeSelectOption value="A">Region A</NativeSelectOption><NativeSelectOption value="Free">Region free</NativeSelectOption></NativeSelect></div>
+                <div className="form-field"><Label htmlFor="label">Label / distributor</Label><Input id="label" value={draft.label} onChange={(event) => setDraft((current) => ({ ...current, label: event.target.value }))} placeholder="Criterion, Arrow, Second Sight…" /></div>
+                <div className="form-field"><Label htmlFor="edition">Edition name</Label><Input id="edition" value={draft.edition} onChange={(event) => setDraft((current) => ({ ...current, edition: event.target.value }))} placeholder="Director’s cut, 4K remaster…" /></div>
+              </div>
+              {draft.region === "A" && <p className="region-help">Region A discs may need a multi-region player in Australia.</p>}
+            </div>
+
+            <div className="form-section"><span className="form-section-label">Release</span>
+              <div className="field-grid">
+                <div className="form-field"><Label htmlFor="country">Country</Label><Input id="country" value={draft.country} onChange={(event) => setDraft((current) => ({ ...current, country: event.target.value }))} placeholder="Australia, UK, Japan…" /></div>
+                <div className="form-field"><Label htmlFor="pressingYear">Pressing year</Label><Input id="pressingYear" type="number" min="1900" max="2100" inputMode="numeric" value={draft.pressingYear} onChange={(event) => setDraft((current) => ({ ...current, pressingYear: event.target.value }))} placeholder="2019" /></div>
+                <div className="form-field"><Label htmlFor="discCount">Discs</Label><Input id="discCount" type="number" min="1" max="30" inputMode="numeric" value={draft.discCount} onChange={(event) => setDraft((current) => ({ ...current, discCount: event.target.value }))} placeholder="1" /></div>
+                <div className="form-field field-wide"><Label htmlFor="extras">Special features <span>one per line</span></Label><Textarea id="extras" rows={4} value={draft.extras} onChange={(event) => setDraft((current) => ({ ...current, extras: event.target.value }))} placeholder="Audio commentary&#10;Deleted scenes&#10;Booklet" /></div>
+              </div>
+            </div>
+
+            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div></div></div>}
+
+            <div className="form-section">
+              <span className="form-section-label">Notes &amp; artwork</span>
+              <div className="form-field"><Label htmlFor="notes">Notes</Label><Textarea id="notes" rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Condition, extras, seller, why you want it…" /></div>
+              <div className="form-field artwork-field">
+                <Label htmlFor="artwork">Custom poster <span>optional</span></Label>
+                <div className="artwork-upload">
+                  {isUploadedImage(draft.artworkUrl) && <img src={draft.artworkUrl} alt="Your uploaded poster" />}
+                  <div className="artwork-upload-actions">
+                    <input id="artwork" type="file" accept="image/*" className="sr-only" onChange={async (event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (!file) return;
+                      try {
+                        const dataUrl = await imageFileToDataUrl(file);
+                        setUploadError("");
+                        setDraft((current) => ({ ...current, artworkUrl: dataUrl }));
+                      } catch (error) {
+                        setUploadError(error instanceof Error ? error.message : "That image could not be read.");
+                      }
+                    }} />
+                    <Button type="button" variant="outline" size="sm" onClick={() => document.getElementById("artwork")?.click()}>{isUploadedImage(draft.artworkUrl) ? "Replace image" : "Choose image"}</Button>
+                    {isUploadedImage(draft.artworkUrl) && <Button type="button" variant="ghost" size="sm" onClick={() => setDraft((current) => ({ ...current, artworkUrl: "" }))}>Remove</Button>}
+                  </div>
+                </div>
+                {uploadError && <small role="alert" className="upload-error">{uploadError}</small>}
+                <small>Leave empty to use the film’s poster. Uploads are shrunk and saved on this device with your collection.</small>
+                {draft.title.trim() && <a className="poster-search-link" href={moviePosterDbSearchUrl(draft.title, Number(draft.year) || undefined)} target="_blank" rel="noreferrer">Find posters on MoviePosterDB<ExternalLink aria-hidden="true" /></a>}
+              </div>
+            </div>
+
+            <div className="editor-actions">
+              {editingId && <Button type="button" variant="ghost" className="delete-trigger" onClick={() => setDeleteOpen(true)}><Trash2 /> Remove</Button>}
+              <div className="editor-actions-right"><Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button><Button type="submit">{editingId ? "Save changes" : "Add to shelf"}</Button></div>
+            </div>
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove this edition?</AlertDialogTitle><AlertDialogDescription>{draft.title ? `${draft.title} will be removed from your shelf.` : "This title will be removed from your shelf."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={deleteItem}>Remove</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
+    </div>
+    </PosterChoiceContext.Provider>
+  );
+}
