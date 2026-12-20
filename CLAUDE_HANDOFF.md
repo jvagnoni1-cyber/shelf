@@ -63,6 +63,7 @@ Storage keys:
 - `disc-archive:ratings:v1` — film-key-to-rating map.
 - `disc-archive:top-four:v1` — up to four normalized film keys.
 - `disc-archive:poster-choice:v1` — film key to chosen bundled poster path (v12).
+- `disc-archive:shelf:v1` — up to ten film keys on the Home shelf (v12.5). Seeded from `top-four:v1` once; the first four are still written back to `top-four:v1`.
 
 Backup format version 2 contains `items`, `ratings`, `topFour` and, since v12, an optional `posterChoices`. Restore remains compatible with version 1 backups. Preserve the original collection key so app updates do not erase existing collections.
 
@@ -140,3 +141,10 @@ Do not replace posters with person/director images. Future poster matching shoul
 - The edition editor replaces the image-address field with an image upload. Uploads are resized to 400px wide and stored on the edition as a data URL.
 - Cast and crew moved out of the JS bundle into `public/data/credits.json`, which is fetched on the first film or person page and cached by the service worker (network-first).
 - Service worker cache: `shelf-app-2026-12-20-posters`.
+
+## v12.1–12.5 (December 2026)
+
+- 12.2: install dialog gives steps for the browser in use (`lib/install-guide.ts`).
+- 12.3: alternate posters skip look-alikes (fingerprint plus crops in `scripts/bundle-posters.mjs`).
+- 12.4: person pages list each film once with all roles; eight films listed twice are merged via `FILM_KEY_ALIASES` in `lib/film-keys.ts` (saved data under the old keys is carried over on load and restore).
+- 12.5: Home shows a display shelf (`components/display-shelf.tsx`) of up to ten films, replacing Top Four. Spines take the cover's colour and a band for the owned edition (Criterion mark, Blu-ray, 4K, DVD); tapping one slides it out and turns it to show the cover. Each edition can pick its cover from the film's bundled posters (`DiscItem.cover`); an uploaded image still wins. Backups include `shelf` and still write `topFour`.

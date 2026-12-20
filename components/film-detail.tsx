@@ -92,7 +92,7 @@ export function FilmDetail({
           <div className="detail-actions">
             <StarRating value={rating} onChange={onRate} label={film.title} />
             <Button type="button" variant="outline" onClick={onToggleTopFour}>
-              {inTopFour ? "Remove from Top Four" : "Add to Top Four"}
+              {inTopFour ? "Remove from your shelf" : "Add to your shelf"}
             </Button>
             <Button type="button" onClick={() => onAddEdition(film, "owned")}>
               <Plus aria-hidden="true" /> Add to collection

@@ -17,6 +17,9 @@ export type DiscItem = {
   date: string;
   notes: string;
   artworkUrl: string;
+  // A bundled poster chosen for this edition's cover (option of the film's
+  // poster set). An uploaded artworkUrl still wins.
+  cover?: string;
   label: string;
   pressingYear: string;
   country: string;

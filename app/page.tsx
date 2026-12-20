@@ -41,7 +41,9 @@ import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
 import { Accession } from "../components/detail-shared";
-import { catalogueNumber } from "../lib/people";
+import { catalogueNumber, loadCredits, posterVariants } from "../lib/people";
+import { useCredits } from "../lib/use-credits";
+import { DisplayShelf, SHELF_LIMIT, type ShelfBook } from "../components/display-shelf";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
@@ -76,6 +78,7 @@ type DraftItem = {
   date: string;
   notes: string;
   artworkUrl: string;
+  cover: string;
   label: string;
   pressingYear: string;
   country: string;
@@ -93,8 +96,11 @@ const STORAGE_KEY = "disc-archive:items:v1";
 const VIEW_KEY = "disc-archive:view:v1";
 const RATINGS_KEY = "disc-archive:ratings:v1";
 const TOP_FOUR_KEY = "disc-archive:top-four:v1";
+// Up to ten films on the Home shelf. Seeded from the old Top Four the first
+// time; the first four are still written to TOP_FOUR_KEY for older versions.
+const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.4";
+const APP_VERSION = "12.5";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -120,6 +126,7 @@ function blankDraft(status: ShelfStatus = "owned"): DraftItem {
     date: "",
     notes: "",
     artworkUrl: "",
+    cover: "",
     label: "",
     pressingYear: "",
     country: "",
@@ -168,6 +175,7 @@ function itemFromUnknown(value: unknown): DiscItem | null {
     discCount: typeof raw.discCount === "string" ? raw.discCount : typeof raw.discCount === "number" ? String(raw.discCount) : "",
     extras: typeof raw.extras === "string" ? raw.extras : "",
     artworkUrl: typeof raw.artworkUrl === "string" ? raw.artworkUrl : "",
+    cover: typeof raw.cover === "string" && LOCAL_POSTER.test(raw.cover) ? raw.cover : undefined,
     addedAt: typeof raw.addedAt === "number" ? raw.addedAt : Date.now(),
   };
 }
@@ -205,8 +213,11 @@ type PosterChoices = Record<string, string>;
 const PosterChoiceContext = createContext<PosterChoices>({});
 
 // Uploaded image, then the user's chosen poster, then the given or bundled default.
-function resolveArtwork(choices: PosterChoices, title: string, year?: number, artworkUrl?: string) {
+function resolveArtwork(choices: PosterChoices, title: string, year?: number, artworkUrl?: string, cover?: string) {
   if (isUploadedImage(artworkUrl)) return artworkUrl as string;
+  // An edition's own cover choice comes before the film-wide choice.
+  const editionCover = localArtwork(cover);
+  if (editionCover) return editionCover;
   const key = filmKey(title, year);
   const chosen = localArtwork(choices[key]);
   return chosen || localArtwork(artworkUrl) || LIBRARY_ARTWORK.get(key) || "";
@@ -240,9 +251,9 @@ function coverPalette(title: string) {
   return palettes[hash % palettes.length];
 }
 
-function CoverImage({ title, year, artworkUrl }: { title: string; year?: number; artworkUrl?: string }) {
+function CoverImage({ title, year, artworkUrl, cover }: { title: string; year?: number; artworkUrl?: string; cover?: string }) {
   const choices = useContext(PosterChoiceContext);
-  const source = resolveArtwork(choices, title, year, artworkUrl);
+  const source = resolveArtwork(choices, title, year, artworkUrl, cover);
   const [brokenSource, setBrokenSource] = useState("");
 
   const [from] = coverPalette(title);
@@ -363,7 +374,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
     <article className={`film-card ${view === "list" ? "film-card-list" : "film-card-grid"}`}>
       <div className="cover-wrap">
         <button className="cover-button" type="button" onClick={onOpenFilm} aria-label={`Open ${title}`}>
-          <CoverImage title={title} year={year} artworkUrl={artworkUrl} />
+          <CoverImage title={title} year={year} artworkUrl={artworkUrl} cover={item?.cover} />
         </button>
         <div className="cover-actions">
           {isLibrary ? (
@@ -386,7 +397,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
         <p className="film-byline">{year || "Year unknown"}{director ? ` · ${director}` : ""}</p>
         <div className="film-personal-tools">
           <StarRating value={rating} onChange={onRate} label={title} />
-          <button type="button" className={inTopFour ? "top-four-toggle selected" : "top-four-toggle"} onClick={onToggleTopFour} aria-pressed={inTopFour} aria-label={`${inTopFour ? "Remove" : "Add"} ${title} ${inTopFour ? "from" : "to"} Top Four`}><Heart aria-hidden="true" /> <span>Top 4</span></button>
+          <button type="button" className={inTopFour ? "top-four-toggle selected" : "top-four-toggle"} onClick={onToggleTopFour} aria-pressed={inTopFour} aria-label={`${inTopFour ? "Remove" : "Add"} ${title} ${inTopFour ? "from" : "to"} your shelf`}><LibraryBig aria-hidden="true" /> <span>Shelf</span></button>
         </div>
         <div className="film-meta">
           {item && <FormatBadge format={item.format} />}
@@ -403,8 +414,36 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
   );
 }
 
-function ProfilePoster({ title, year, director, artworkUrl, accession, rating, favourite, onRate, onToggleFavourite, onOpen }: {
+// Cover for one edition, chosen from the film's bundled posters. "Film's
+// poster" follows whatever the film page is set to.
+function EditionCoverPicker({ filmId, value, disabled, onChange }: { filmId: string; value: string; disabled: boolean; onChange: (cover: string) => void }) {
+  useCredits();
+  useEffect(() => { void loadCredits(); }, []);
+  const choices = [LIBRARY_ARTWORK.get(filmId), ...posterVariants(filmId)].filter((path, index, list): path is string => Boolean(path && LOCAL_POSTER.test(path)) && list.indexOf(path) === index);
+  if (!choices.length) return null;
+  return (
+    <div className="form-field edition-cover-field">
+      <span className="form-field-label">Cover for this edition</span>
+      <div className={disabled ? "poster-choices edition-cover-choices disabled" : "poster-choices edition-cover-choices"} role="radiogroup" aria-label="Cover for this edition">
+        <button type="button" role="radio" aria-checked={!value} className={!value ? "poster-choice edition-cover-follow selected" : "poster-choice edition-cover-follow"} onClick={() => onChange("")} disabled={disabled}>
+          <span className="edition-cover-follow-art"><Film aria-hidden="true" /></span>
+          <span>Film’s poster</span>
+        </button>
+        {choices.map((path, index) => (
+          <button key={path} type="button" role="radio" aria-checked={value === path} className={value === path ? "poster-choice selected" : "poster-choice"} onClick={() => onChange(path)} disabled={disabled}>
+            <img src={path} alt="" loading="lazy" />
+            <span>{index === 0 ? "Default" : `Alt ${index}`}</span>
+          </button>
+        ))}
+      </div>
+      <small>{disabled ? "Your own image is used instead. Remove it to pick one of these." : "Criterion and other edition designs are often among these."}</small>
+    </div>
+  );
+}
+
+function ProfilePoster({ title, year, director, artworkUrl, cover, accession, rating, favourite, onRate, onToggleFavourite, onOpen }: {
   title: string;
+  cover?: string;
   accession: AccessionMark;
   year?: number;
   director?: string;
@@ -418,8 +457,8 @@ function ProfilePoster({ title, year, director, artworkUrl, accession, rating, f
   return (
     <article className="profile-poster">
       <div className="profile-poster-art">
-        <button type="button" className="cover-button" onClick={onOpen} aria-label={`Open ${title}`}><CoverImage title={title} year={year} artworkUrl={artworkUrl} /></button>
-        <button type="button" className={favourite ? "profile-heart selected" : "profile-heart"} onClick={onToggleFavourite} aria-label={`${favourite ? "Remove" : "Add"} ${title} ${favourite ? "from" : "to"} Top Four`}><Heart aria-hidden="true" /></button>
+        <button type="button" className="cover-button" onClick={onOpen} aria-label={`Open ${title}`}><CoverImage title={title} year={year} artworkUrl={artworkUrl} cover={cover} /></button>
+        <button type="button" className={favourite ? "profile-heart selected" : "profile-heart"} onClick={onToggleFavourite} aria-label={`${favourite ? "Remove" : "Add"} ${title} ${favourite ? "from" : "to"} your shelf`}><LibraryBig aria-hidden="true" /></button>
       </div>
       <Accession kind={accession.kind} number={accession.number} />
       <button type="button" className="film-title" onClick={onOpen}>{title}</button>
@@ -440,7 +479,7 @@ export default function Home() {
   const restoreInput = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<ShelfTab>("home");
   const [ratings, setRatings] = useState<RatingMap>({});
-  const [topFour, setTopFour] = useState<string[]>([]);
+  const [shelf, setShelf] = useState<string[]>([]);
   const [posterChoices, setPosterChoices] = useState<PosterChoices>({});
   const [uploadError, setUploadError] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
@@ -506,8 +545,8 @@ export default function Home() {
       if (storedChoices && typeof storedChoices === "object" && !Array.isArray(storedChoices)) {
         setPosterChoices(canonicalKeyMap(Object.fromEntries(Object.entries(storedChoices).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1])))));
       }
-      const storedTopFour = JSON.parse(localStorage.getItem(TOP_FOUR_KEY) || "[]");
-      if (Array.isArray(storedTopFour)) setTopFour(canonicalKeyList(storedTopFour.filter((value): value is string => typeof value === "string")).slice(0, 4));
+      const storedShelf = JSON.parse(localStorage.getItem(SHELF_KEY) || localStorage.getItem(TOP_FOUR_KEY) || "[]");
+      if (Array.isArray(storedShelf)) setShelf(canonicalKeyList(storedShelf.filter((value): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
     } catch {
       canSave.current = false;
       setStorageError("Saved data could not be read. It has been left untouched. Download a backup before restoring or changing anything.");
@@ -543,8 +582,11 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated || !canSave.current) return;
-    try { localStorage.setItem(TOP_FOUR_KEY, JSON.stringify(topFour)); } catch { setStorageError("Your Top Four could not be saved on this device. Download a backup before closing the app."); }
-  }, [hydrated, topFour]);
+    try {
+      localStorage.setItem(SHELF_KEY, JSON.stringify(shelf));
+      localStorage.setItem(TOP_FOUR_KEY, JSON.stringify(shelf.slice(0, 4)));
+    } catch { setStorageError("Your shelf could not be saved on this device. Download a backup before closing the app."); }
+  }, [hydrated, shelf]);
 
   useEffect(() => {
     if (!hydrated || !canSave.current) return;
@@ -644,7 +686,33 @@ export default function Home() {
     return ownedEdition ? { kind: "acc", number: ownedOrder.get(ownedEdition.id) } : { kind: "cat", number: catalogueNumber(key) };
   }
 
-  const topFourFilms = useMemo(() => topFour.map((key) => ({ key, film: filmReferenceByKey.get(key) })).filter((entry): entry is { key: string; film: FilmReference } => Boolean(entry.film)), [topFour, filmReferenceByKey]);
+  const shelfFilms = useMemo(() => shelf.map((key) => ({ key, film: filmReferenceByKey.get(key) })).filter((entry): entry is { key: string; film: FilmReference } => Boolean(entry.film)), [shelf, filmReferenceByKey]);
+  // Each shelf film shows the owned edition's cover when there is one (an
+  // edition with its own cover first), otherwise the film's chosen poster.
+  const shelfBooks = useMemo<ShelfBook[]>(() => shelfFilms.map(({ key, film }) => {
+    const editions = ownedItems.filter((item) => filmKey(item.title, item.year) === key);
+    const edition = editions.find((item) => item.cover || isUploadedImage(item.artworkUrl)) ?? editions[0];
+    return {
+      key,
+      title: film.title,
+      year: film.year || undefined,
+      director: film.director,
+      coverSrc: resolveArtwork(posterChoices, film.title, film.year || undefined, edition?.artworkUrl || film.artworkUrl, edition?.cover),
+      format: edition?.format,
+      label: edition?.label,
+      edition: edition?.edition,
+    };
+  }), [shelfFilms, ownedItems, posterChoices]);
+  function moveOnShelf(key: string, direction: -1 | 1) {
+    setShelf((current) => {
+      const index = current.indexOf(key);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
   const recentOwned = useMemo(() => [...ownedItems].sort((a, b) => b.addedAt - a.addedAt).slice(0, 6), [ownedItems]);
   // Posters for the dimmed wall behind the Home headline: Top Four first, then
   // recent additions, only films that already have artwork.
@@ -656,13 +724,13 @@ export default function Home() {
       seen.add(key);
       wall.push({ key, title, year, artworkUrl });
     };
-    topFourFilms.forEach(({ key, film }) => add(key, film.title, film.year || undefined, isUploadedImage(film.artworkUrl) ? film.artworkUrl : libraryArtworkByFilm.get(key)));
+    shelfFilms.forEach(({ key, film }) => add(key, film.title, film.year || undefined, isUploadedImage(film.artworkUrl) ? film.artworkUrl : libraryArtworkByFilm.get(key)));
     [...ownedItems].sort((a, b) => b.addedAt - a.addedAt).forEach((item) => {
       const key = filmKey(item.title, item.year);
       add(key, item.title, item.year, isUploadedImage(item.artworkUrl) ? item.artworkUrl : libraryArtworkByFilm.get(key));
     });
     return wall;
-  }, [topFourFilms, ownedItems, libraryArtworkByFilm]);
+  }, [shelfFilms, ownedItems, libraryArtworkByFilm]);
   const ratedValues = Object.values(ratings);
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
 
@@ -701,17 +769,17 @@ export default function Home() {
     });
   }
 
-  function toggleTopFour(key: string) {
-    setTopFour((current) => {
+  function toggleShelf(key: string) {
+    setShelf((current) => {
       if (current.includes(key)) {
-        setProfileMessage("Removed from your Top Four.");
+        setProfileMessage("Taken off your shelf.");
         return current.filter((entry) => entry !== key);
       }
-      if (current.length >= 4) {
-        setProfileMessage("Your Top Four is full. Remove one before adding another.");
+      if (current.length >= SHELF_LIMIT) {
+        setProfileMessage(`Your shelf is full at ${SHELF_LIMIT}. Take one off before adding another.`);
         return current;
       }
-      setProfileMessage("Added to your Top Four.");
+      setProfileMessage("Added to your shelf.");
       return [...current, key];
     });
   }
@@ -760,6 +828,7 @@ export default function Home() {
       discCount: item.discCount,
       extras: item.extras,
       artworkUrl: isUploadedImage(item.artworkUrl) ? item.artworkUrl : "",
+      cover: item.cover && LOCAL_POSTER.test(item.cover) ? item.cover : "",
     });
     setEditorOpen(true);
   }
@@ -791,6 +860,7 @@ export default function Home() {
       discCount: draft.discCount.trim(),
       extras: draft.extras.trim(),
       artworkUrl: isUploadedImage(draft.artworkUrl) ? draft.artworkUrl : "",
+      cover: draft.cover && LOCAL_POSTER.test(draft.cover) ? draft.cover : undefined,
       addedAt: existing?.addedAt || Date.now(),
     };
     setItems((current) => existing ? current.map((entry) => entry.id === existing.id ? item : entry) : [item, ...current]);
@@ -844,7 +914,7 @@ export default function Home() {
   function downloadBackup() {
     let unreadableData: string | null = null;
     try { if (!canSave.current) unreadableData = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("items"); } catch {}
-    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour, posterChoices, unreadableData };
+    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour: shelf.slice(0, 4), shelf, posterChoices, unreadableData };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -876,7 +946,8 @@ export default function Home() {
           const restoredChoices = Object.fromEntries(Object.entries(data.posterChoices as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1])));
           setPosterChoices((current) => ({ ...canonicalKeyMap(restoredChoices), ...current }));
         }
-        if (Array.isArray(data.topFour) && !topFour.length) setTopFour(canonicalKeyList(data.topFour.filter((value: unknown): value is string => typeof value === "string")).slice(0, 4));
+        const restoredShelf = Array.isArray(data.shelf) ? data.shelf : data.topFour;
+        if (Array.isArray(restoredShelf) && !shelf.length) setShelf(canonicalKeyList(restoredShelf.filter((value: unknown): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
       }
       setBackupMessage(`Restored ${added} entries. Existing entries were kept.`);
     } catch (error) {
@@ -919,9 +990,9 @@ export default function Home() {
           filmId={route.key}
           items={items}
           rating={ratings[route.key] || 0}
-          inTopFour={topFour.includes(route.key)}
+          inTopFour={shelf.includes(route.key)}
           onRate={(value) => updateRating(route.key, value)}
-          onToggleTopFour={() => toggleTopFour(route.key)}
+          onToggleTopFour={() => toggleShelf(route.key)}
           onBack={leaveRoute}
           onOpenFilm={openFilm}
           onOpenPerson={openPerson}
@@ -971,20 +1042,24 @@ export default function Home() {
             </section>
 
             <section className="home-section favourites-section">
-              <div className="home-section-heading"><div><p className="eyebrow">Profile</p><h2>Your Top Four</h2></div><button type="button" onClick={() => changeTab("library")}>Browse films</button></div>
-              <p className="section-intro">Choose the four films you want at the front of your shelf. Use the heart beside any film’s rating.</p>
+              <div className="home-section-heading"><div><p className="eyebrow">On display</p><h2>Your shelf</h2></div><button type="button" onClick={() => changeTab("library")}>Browse films</button></div>
+              <p className="section-intro">Up to {SHELF_LIMIT} films, spines out. Add one with the Shelf button on any film; an edition you own shows its own cover.</p>
               {profileMessage && <p className="profile-message" role="status">{profileMessage}</p>}
-              <div className="top-four-grid">
-                {topFourFilms.map(({ key, film }) => <ProfilePoster key={key} accession={accessionForFilm(key)} title={film.title} year={film.year || undefined} director={film.director} artworkUrl={film.artworkUrl} rating={ratings[key] || 0} favourite onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleTopFour(key)} onOpen={() => openFilm(key)} />)}
-                {Array.from({ length: Math.max(0, 4 - topFourFilms.length) }).map((_, index) => <button type="button" className="top-four-empty" key={index} onClick={() => changeTab("library")}><Plus aria-hidden="true" /><span>Choose a favourite</span></button>)}
-              </div>
+              <DisplayShelf
+                books={shelfBooks}
+                onOpenFilm={openFilm}
+                onRemove={toggleShelf}
+                onMove={moveOnShelf}
+                onBrowse={() => changeTab("library")}
+                renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
+              />
             </section>
 
             <section className="home-section recent-section">
               <div className="home-section-heading"><div><p className="eyebrow">On your shelf</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
               {recentOwned.length ? <div className="recent-grid">{recentOwned.map((item) => {
                 const key = filmKey(item.title, item.year);
-                return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} rating={ratings[key] || 0} favourite={topFour.includes(key)} onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleTopFour(key)} onOpen={() => openFilm(key)} />;
+                return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} cover={item.cover} rating={ratings[key] || 0} favourite={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleShelf(key)} onOpen={() => openFilm(key)} />;
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
           </div>
@@ -1024,7 +1099,7 @@ export default function Home() {
                     const matchedArtworkUrl = record.kind === "item" ? libraryArtworkByFilm.get(filmKey(record.item.title, record.item.year)) : undefined;
                     const key = record.kind === "library" ? record.key : filmKey(record.item.title, record.item.year);
                     const accession: AccessionMark = record.kind === "item" && record.item.status === "owned" ? { kind: "acc", number: record.shelfNumber } : { kind: "cat", number: catalogueNumber(key) };
-                    return <FilmCard key={record.key} record={record} view={view} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={ratings[key] || 0} inTopFour={topFour.includes(key)} onRate={(value) => updateRating(key, value)} onToggleTopFour={() => toggleTopFour(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
+                    return <FilmCard key={record.key} record={record} view={view} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={ratings[key] || 0} inTopFour={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleTopFour={() => toggleShelf(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
                   })}
                 </div>
                 {tab === "library" && pageCount > 1 && (
@@ -1102,8 +1177,9 @@ export default function Home() {
             <div className="form-section">
               <span className="form-section-label">Notes &amp; artwork</span>
               <div className="form-field"><Label htmlFor="notes">Notes</Label><Textarea id="notes" rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Condition, extras, seller, why you want it…" /></div>
+              {draft.title.trim() && <EditionCoverPicker filmId={filmKey(draft.title.trim(), Number(draft.year) || undefined)} value={draft.cover} disabled={isUploadedImage(draft.artworkUrl)} onChange={(cover) => setDraft((current) => ({ ...current, cover }))} />}
               <div className="form-field artwork-field">
-                <Label htmlFor="artwork">Custom poster <span>optional</span></Label>
+                <Label htmlFor="artwork">Your own image <span>optional</span></Label>
                 <div className="artwork-upload">
                   {isUploadedImage(draft.artworkUrl) && <img src={draft.artworkUrl} alt="Your uploaded poster" />}
                   <div className="artwork-upload-actions">
@@ -1124,7 +1200,7 @@ export default function Home() {
                   </div>
                 </div>
                 {uploadError && <small role="alert" className="upload-error">{uploadError}</small>}
-                <small>Leave empty to use the film’s poster. Uploads are shrunk and saved on this device with your collection.</small>
+                <small>A photo of your actual case, for example. It replaces the cover above. Uploads are shrunk and saved on this device with your collection.</small>
                 {draft.title.trim() && <a className="poster-search-link" href={moviePosterDbSearchUrl(draft.title, Number(draft.year) || undefined)} target="_blank" rel="noreferrer">Find posters on MoviePosterDB<ExternalLink aria-hidden="true" /></a>}
               </div>
             </div>
