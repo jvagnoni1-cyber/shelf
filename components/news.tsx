@@ -145,8 +145,10 @@ export function NewsPage({ news, status, onRefresh, index, labels, onBack }: {
 }
 
 /** Home: the newest headlines worth a collector's attention, and the best sale. */
-export function NewsTeaser({ news, index, onOpen }: { news: NewsPayload | null; index: FilmIndex; onOpen: () => void }) {
-  if (!news) return null;
+export function NewsTeaser({ news, status, index, onOpen }: { news: NewsPayload | null; status: "idle" | "loading" | "error"; index: FilmIndex; onOpen: () => void }) {
+  const heading = <div className="home-section-heading"><div><p className="eyebrow">From the labels</p><h2 id="home-news-title">News &amp; sales</h2></div><button type="button" onClick={onOpen}>All news</button></div>;
+  // The way in stays even before (or without) news.
+  if (!news) return <section className="home-section news-teaser" aria-labelledby="home-news-title">{heading}<p className="news-empty" role="status">{status === "error" ? "News could not be loaded just now." : "Gathering the latest news…"}</p></section>;
   const picks = news.items
     .map((item) => ({ item, mine: matchFilm(item.title, index) }))
     .filter(({ item, mine }) => mine || item.kind === "announcement" || item.tags.includes("4K") || item.tags.includes("Anniversary"))
@@ -155,7 +157,7 @@ export function NewsTeaser({ news, index, onOpen }: { news: NewsPayload | null; 
   if (!picks.length && !sale) return null;
   return (
     <section className="home-section news-teaser" aria-labelledby="home-news-title">
-      <div className="home-section-heading"><div><p className="eyebrow">From the labels</p><h2 id="home-news-title">News &amp; sales</h2></div><button type="button" onClick={onOpen}>All news</button></div>
+      {heading}
       {sale && <button type="button" className="news-teaser-sale" onClick={onOpen}><Percent aria-hidden="true" /><span><strong>{sale.store}: {sale.name}</strong> Up to {sale.maxOff}% off · {sale.count}{sale.more ? "+" : ""} titles</span></button>}
       <ol className="news-list compact">{picks.map(({ item, mine }) => <NewsCard key={item.id} item={item} mine={mine} />)}</ol>
     </section>

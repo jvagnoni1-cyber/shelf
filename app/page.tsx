@@ -181,7 +181,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.26";
+const APP_VERSION = "12.27";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -1556,8 +1556,6 @@ export default function Home() {
               </div>
             </section>
 
-            <NewsTeaser news={news.data} index={newsIndex} onOpen={openNews} />
-
             {me && <FollowFeed me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenUser={openUser} onFindPeople={openPeople} />}
 
             <section className="home-section" aria-labelledby="home-features-title">
@@ -1588,6 +1586,8 @@ export default function Home() {
                 return <button type="button" key={key} className="home-pick" onClick={() => openFilm(key)}><span className="sr-only">Open {film.title} ({film.year})</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /><span className="home-pick-title" aria-hidden="true">{film.title}</span><span className="home-pick-meta" aria-hidden="true">{film.year} · {film.director}</span></button>;
               })}</div>
             </section>
+
+            <NewsTeaser news={news.data} status={news.status} index={newsIndex} onOpen={openNews} />
           </div>
         ) : (<>
         <section className="search-strip" aria-label="Search and view controls">

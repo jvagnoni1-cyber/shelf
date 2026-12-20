@@ -285,3 +285,8 @@ Do not replace posters with person/director images. Future poster matching shoul
   - Not available: criterion.com and Kino Lorber block automated requests; Arrow and Umbrella have no feed or public product list. Criterion and Arrow news comes through blu-ray.com.
 - Client: `lib/news.ts` (`useNews`, fetched only on Home and News; last copy in new key `disc-archive:news:v1` for offline; the service worker also keeps `/api/news` network-first), `lib/news-match.ts` (pure: matches headlines and products to owned/wanted films by normalised title and year; "For you" also includes labels the person collects).
 - Tests: `tests/news.test.mjs`. Local check: workerd here cannot resolve DNS, so `gatherNews` was run under Node against the live sources (scratchpad `run-news.mjs`) and the UI tested with that payload via `page.route` (`news-ui.cjs`).
+
+## v12.27 — News under Today's picks
+
+- Home's News & sales section (`NewsTeaser`) now sits after "Today's picks", at the end of Home.
+- The section always shows its heading and "All news" button; before news arrives it says "Gathering the latest news…", and if loading fails, "News could not be loaded just now."
