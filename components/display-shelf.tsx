@@ -86,7 +86,8 @@ function Spine({ book, open, onToggle, buttonRef }: { book: ShelfBook; open: boo
   const style = spineStyleFor(book.format, book.label);
   return (
     <li className={`shelf-book spine-${style}${open ? " open" : ""}`} style={{ "--spine": colour, "--book-h": `${HEIGHT[style]}px` } as CSSProperties}>
-      <button ref={buttonRef} type="button" className="shelf-book-button" onClick={onToggle} aria-expanded={open} aria-label={`${book.title}${book.year ? ` (${book.year})` : ""}. ${open ? "Put back" : "Take off the shelf"}`}>
+      <button ref={buttonRef} type="button" className="shelf-book-button" onClick={onToggle} aria-expanded={open}>
+        <span className="sr-only">{book.title}{book.year ? ` (${book.year})` : ""}. {open ? "Put back" : "Take off the shelf"}</span>
         <span className={`book-spine${isLight(colour) ? " light" : ""}`} aria-hidden="true">
           {style === "criterion" && <span className="spine-criterion-mark">C</span>}
           {BAND_TEXT[style] && <span className="spine-band"><span className="band-long">{BAND_TEXT[style]}</span><span className="band-short">{BAND_SHORT[style]}</span></span>}

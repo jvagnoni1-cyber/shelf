@@ -137,8 +137,13 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 const SHELF_KEY = "disc-archive:shelf:v1";
 // New in 12.15: whether the value page shows spending (off unless chosen).
 const SPENDING_KEY = "disc-archive:show-spending:v1";
+// New in 12.16: the shelf page's style.
+const SHELF_THEME_KEY = "disc-archive:shelf-theme:v1";
+const SHELF_THEMES = [["den", "The Den"], ["gallery", "Gallery"], ["noir", "Noir"], ["video", "Video Store"]] as const;
+type ShelfTheme = (typeof SHELF_THEMES)[number][0];
+const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(([id]) => id === value);
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.15";
+const APP_VERSION = "12.16";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -638,6 +643,8 @@ export default function Home() {
       } else savedSnapshot.current = "[]";
       canSave.current = true;
       setShowSpending(localStorage.getItem(SPENDING_KEY) === "1");
+      const storedTheme = localStorage.getItem(SHELF_THEME_KEY);
+      if (isShelfTheme(storedTheme)) setShelfTheme(storedTheme);
       const storedView = localStorage.getItem(VIEW_KEY);
       if (storedView === "list" || storedView === "grid") setView(storedView);
       const storedRatings: unknown = JSON.parse(localStorage.getItem(RATINGS_KEY) || "{}");
@@ -885,6 +892,11 @@ export default function Home() {
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
   const collectionValue = useMemo(() => valueCollection(items), [items]);
   const [showSpending, setShowSpending] = useState(false);
+  const [shelfTheme, setShelfTheme] = useState<ShelfTheme>("den");
+  function chooseShelfTheme(theme: ShelfTheme) {
+    setShelfTheme(theme);
+    try { localStorage.setItem(SHELF_THEME_KEY, theme); } catch { /* Optional preference. */ }
+  }
   function toggleSpending() {
     setShowSpending((current) => {
       try { localStorage.setItem(SPENDING_KEY, current ? "0" : "1"); } catch { /* Optional preference. */ }
@@ -1125,7 +1137,7 @@ export default function Home() {
 
   return (
     <PosterChoiceContext.Provider value={posterChoices}>
-    <div className={`site-frame${onHome ? " is-home" : ""}${route.kind === "shelf" ? " is-den" : ""}`} id="catalogue">
+    <div className={`site-frame${onHome ? " is-home" : ""}${route.kind === "shelf" ? " is-den" : ""}`} id="catalogue" data-shelf-theme={route.kind === "shelf" ? shelfTheme : undefined}>
       <header className="site-header">
         <div className="header-main">
           <button type="button" className="brand-lockup" onClick={() => changeTab("home")}>
@@ -1165,6 +1177,12 @@ export default function Home() {
             renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
           />
           {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}
+          <fieldset className="den-themes">
+            <legend>Shelf style</legend>
+            <div className="den-theme-options">
+              {SHELF_THEMES.map(([id, label]) => <label key={id} className="den-theme-option"><input type="radio" name="shelf-theme" value={id} checked={shelfTheme === id} onChange={() => chooseShelfTheme(id)} /><span className={`den-theme-swatch ${id}`} aria-hidden="true" />{label}</label>)}
+            </div>
+          </fieldset>
           {shelfCandidates.length > 0 && shelfBooks.length < SHELF_LIMIT && <section className="den-wings" aria-labelledby="den-wings-title">
             <div className="den-wings-heading"><h2 id="den-wings-title">Waiting in the wings</h2><p>Films you own. Tap one to put it on the shelf.</p></div>
             <ul className="den-wings-row">

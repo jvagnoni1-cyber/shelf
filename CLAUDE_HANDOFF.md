@@ -206,3 +206,9 @@ Do not replace posters with person/director images. Future poster matching shoul
 
 - The value page leads with worth (range, average worth, top edition, how many you valued). Spending (you paid, average paid, worth vs paid, where you buy, new and second-hand, the Paid column by format) sits in a "Spending" section behind a switch, off by default.
 - The switch is saved in a new key `disc-archive:show-spending:v1` ("1" or "0"); existing keys are unchanged. Home's fourth stat is now Worth (whole dollars under $1,000, then compact, e.g. $4.2K) and the Home value card no longer mentions spending.
+
+## v12.16 — shelf themes
+
+- Four shelf page styles: The Den (default), Gallery, Noir, Video Store. Chosen with the "Shelf style" radio group under the shelf; saved in the new key `disc-archive:shelf-theme:v1`. `data-shelf-theme` is set on `.site-frame` only on the shelf page, so Home's walnut teaser card is unaffected.
+- The Den's text, accent and panel colours are now variables (`--den-bg`, `--den-ink`, `--den-ink-soft`, `--den-muted`, `--den-panel`, `--den-on-accent`, `--den-glow`, `--den-header`, `--den-nav`, plus `--brass` and `--den-serif`). Each theme sets those and overrides the materials (wall, frame, light, bookends, plank, nameplate) in the "Shelf themes" block at the end of `globals.css`. To add a theme: add it to `SHELF_THEMES` in `app/page.tsx`, a swatch class and a CSS block.
+- Spine buttons are named by hidden text (the format band no longer clashes with the spoken name). axe is clean on every theme at 390px and 1280px.
