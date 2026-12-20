@@ -173,3 +173,11 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Uploaded covers are stored in IndexedDB (`lib/image-store.ts`, database `shelf-images`). `disc-archive:items:v1` holds `idb:<16 hex>` in `artworkUrl`; the app swaps them back for data: URLs on load, so screens and backups see ordinary images. Inline images from older versions move over on first load; unused images are swept after each save (keeping those the recovery copy needs). Key names and backup version 2 are unchanged.
 - `scripts/library-includes.json`: TMDB ids always added by `expand-library.mjs`.
 - vinext 1.4.9: build files are now under `/_next/static/` (cached for a year via `public/_headers`).
+
+## v12.11 — shelf page refresh
+
+- The shelf page no longer scrolls sideways on phones (the lamp glow was 760px wide; `.den-shell` and `body` now clip horizontal overflow).
+- Spines share the row's width (`--n` on `.shelf-unit`, container query units on `.shelf-row`), so ten films fit on a 320px screen. Each case is also a size container: narrow spines show short bands (BD, 4K).
+- A film taken off the shelf floats over it as `.shelf-pullout` (placed by `DisplayShelf` from its spine's position) instead of widening the row.
+- Cabinet look: panelled back wall, frame, brass picture light, bookends and a "The Collection" nameplate. `ShelfStats` shows format counts, year range and decades.
+- "Waiting in the wings": up to 12 owned films not on the shelf; one tap puts a film on the shelf.

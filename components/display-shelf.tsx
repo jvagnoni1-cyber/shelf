@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Film, Plus, X } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 export const SHELF_LIMIT = 10;
 
@@ -27,6 +27,8 @@ export function spineStyleFor(format = "", label = ""): SpineStyle {
 }
 
 const BAND_TEXT: Record<SpineStyle, string> = { criterion: "", uhd: "4K UHD", bluray: "BLU-RAY", dvd: "DVD", plain: "" };
+// For narrow spines (a full shelf on a small phone).
+const BAND_SHORT: Record<SpineStyle, string> = { criterion: "", uhd: "4K", bluray: "BD", dvd: "DVD", plain: "" };
 // Case heights differ a little by format, like a real shelf.
 const HEIGHT: Record<SpineStyle, number> = { criterion: 236, uhd: 226, bluray: 226, dvd: 248, plain: 232 };
 
@@ -79,27 +81,20 @@ function isLight(rgb: string) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150;
 }
 
-function Spine({ book, open, onToggle, renderCover }: { book: ShelfBook; open: boolean; onToggle: () => void; renderCover: (book: ShelfBook) => ReactNode }) {
+function Spine({ book, open, onToggle, buttonRef }: { book: ShelfBook; open: boolean; onToggle: () => void; buttonRef: (node: HTMLButtonElement | null) => void }) {
   const colour = useCoverColour(book.coverSrc) || "#2a2a30";
   const style = spineStyleFor(book.format, book.label);
-  const ref = useRef<HTMLLIElement>(null);
-
-  useEffect(() => {
-    if (open) window.setTimeout(() => ref.current?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }), 220);
-  }, [open]);
-
   return (
-    <li ref={ref} className={`shelf-book spine-${style}${open ? " open" : ""}`} style={{ "--spine": colour, "--book-h": `${HEIGHT[style]}px` } as CSSProperties}>
-      <button type="button" className="shelf-book-button" onClick={onToggle} aria-expanded={open} aria-label={`${book.title}${book.year ? ` (${book.year})` : ""}. ${open ? "Put back" : "Take off the shelf"}`}>
+    <li className={`shelf-book spine-${style}${open ? " open" : ""}`} style={{ "--spine": colour, "--book-h": `${HEIGHT[style]}px` } as CSSProperties}>
+      <button ref={buttonRef} type="button" className="shelf-book-button" onClick={onToggle} aria-expanded={open} aria-label={`${book.title}${book.year ? ` (${book.year})` : ""}. ${open ? "Put back" : "Take off the shelf"}`}>
         <span className={`book-spine${isLight(colour) ? " light" : ""}`} aria-hidden="true">
           {style === "criterion" && <span className="spine-criterion-mark">C</span>}
-          {BAND_TEXT[style] && <span className="spine-band">{BAND_TEXT[style]}</span>}
+          {BAND_TEXT[style] && <span className="spine-band"><span className="band-long">{BAND_TEXT[style]}</span><span className="band-short">{BAND_SHORT[style]}</span></span>}
           <span className="spine-rule" />
           <span className="spine-title">{book.title}</span>
           <span className="spine-rule" />
           {book.year && <span className="spine-year">{book.year}</span>}
         </span>
-        <span className="book-cover" aria-hidden={!open}>{renderCover(book)}</span>
       </button>
     </li>
   );
@@ -123,6 +118,11 @@ export function DisplayShelf({
   const [openKey, setOpenKey] = useState<string | null>(null);
   const openBook = books.find((book) => book.key === openKey) ?? null;
   const openIndex = openBook ? books.indexOf(openBook) : -1;
+  const unitRef = useRef<HTMLDivElement>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const pulloutRef = useRef<HTMLButtonElement>(null);
+  // Where the pulled-out cover sits: centred on its spine, kept inside the unit.
+  const [pulloutLeft, setPulloutLeft] = useState(0);
 
   useEffect(() => {
     if (!openKey) return;
@@ -131,12 +131,41 @@ export function DisplayShelf({
     return () => window.removeEventListener("keydown", onKey);
   }, [openKey]);
 
+  useLayoutEffect(() => {
+    if (!openKey) return;
+    const place = () => {
+      const unit = unitRef.current;
+      const button = buttons.current.get(openKey);
+      if (!unit || !button) return;
+      const width = pulloutRef.current?.offsetWidth ?? 150;
+      const unitBox = unit.getBoundingClientRect();
+      const box = button.getBoundingClientRect();
+      const centre = box.left - unitBox.left + box.width / 2;
+      // The unit's frame is a border, so offset from its padding edge.
+      const inner = unit.clientWidth;
+      const frame = (unitBox.width - inner) / 2;
+      setPulloutLeft(Math.min(Math.max(centre - frame - width / 2, 8), inner - width - 8));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [openKey, books]);
+
+  const slots = books.length + (books.length < SHELF_LIMIT ? 1 : 0);
+
   return (
     <div className="display-shelf">
-      <div className="shelf-unit">
+      <div className={`shelf-unit${openBook ? " has-open" : ""}`} ref={unitRef} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
+        <span className="shelf-lamp" aria-hidden="true" />
         <ol className="shelf-row" aria-label="Your shelf">
           {books.map((book) => (
-            <Spine key={book.key} book={book} open={book.key === openKey} onToggle={() => setOpenKey((current) => (current === book.key ? null : book.key))} renderCover={renderCover} />
+            <Spine
+              key={book.key}
+              book={book}
+              open={book.key === openKey}
+              onToggle={() => setOpenKey((current) => (current === book.key ? null : book.key))}
+              buttonRef={(node) => { if (node) buttons.current.set(book.key, node); else buttons.current.delete(book.key); }}
+            />
           ))}
           {books.length < SHELF_LIMIT && (
             <li className="shelf-book shelf-slot">
@@ -147,7 +176,12 @@ export function DisplayShelf({
             </li>
           )}
         </ol>
-        <div className="shelf-plank" aria-hidden="true" />
+        {openBook && (
+          <button key={openBook.key} ref={pulloutRef} type="button" className="shelf-pullout" style={{ left: pulloutLeft }} onClick={() => setOpenKey(null)} aria-label={`Put ${openBook.title} back`}>
+            {renderCover(openBook)}
+          </button>
+        )}
+        <div className="shelf-plank" aria-hidden="true"><span className="shelf-nameplate">The Collection</span></div>
       </div>
 
       {openBook ? (
@@ -169,6 +203,27 @@ export function DisplayShelf({
       )}
     </div>
   );
+}
+
+// A brass line of facts about what is on display.
+export function ShelfStats({ books }: { books: ShelfBook[] }) {
+  const counts = new Map<SpineStyle, number>();
+  for (const book of books) {
+    const style = spineStyleFor(book.format, book.label);
+    counts.set(style, (counts.get(style) ?? 0) + 1);
+  }
+  const years = books.map((book) => book.year).filter((year): year is number => Boolean(year));
+  const decades = new Set(years.map((year) => Math.floor(year / 10)));
+  const facts = [
+    counts.get("criterion") && `${counts.get("criterion")} Criterion`,
+    counts.get("uhd") && `${counts.get("uhd")} 4K UHD`,
+    counts.get("bluray") && `${counts.get("bluray")} Blu-ray`,
+    counts.get("dvd") && `${counts.get("dvd")} DVD`,
+    years.length > 1 && `${Math.min(...years)}–${Math.max(...years)}`,
+    decades.size > 1 && `${decades.size} decades`,
+  ].filter(Boolean) as string[];
+  if (!facts.length) return null;
+  return <ul className="den-stats" aria-label="On display">{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>;
 }
 
 // A row of small spines for the Home card that leads to the shelf page.

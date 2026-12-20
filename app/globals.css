@@ -1740,3 +1740,95 @@ input:focus-visible {
 .person-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--paper); color: var(--ink); font: 600 .85rem/1 var(--sans); cursor: pointer; }
 .person-chip span { padding: 4px 7px; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: .7rem; }
 .person-chip:hover { border-color: var(--ink); }
+
+/* ==== Shelf page refresh (v12.11) ====
+   The whole shelf fits the screen: spines share the row's width (up to ten
+   films plus the Add slot), and a film taken off the shelf floats over it
+   instead of widening the row. */
+body { overflow-x: clip; }
+.den-shell { overflow-x: clip; }
+.den-page { gap: 26px; padding-bottom: 24px; }
+.den-header { display: grid; justify-items: center; gap: 0; }
+.den-ornament { position: relative; display: block; width: 132px; height: 9px; margin-top: 16px; background:
+  linear-gradient(var(--brass), var(--brass)) left center / 56px 1px no-repeat,
+  linear-gradient(var(--brass), var(--brass)) right center / 56px 1px no-repeat; opacity: .85; }
+.den-ornament::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; background: var(--brass); transform: translate(-50%, -50%) rotate(45deg); }
+
+.den-page .display-shelf { justify-items: center; gap: 18px; }
+.den-page .shelf-unit { --frame: 12px; width: min(100%, 860px); padding: 54px 18px 0; overflow: hidden; border-radius: 4px;
+  border: var(--frame) solid transparent; border-bottom-width: 0;
+  background:
+    radial-gradient(58% 70% at 50% -6%, rgba(255, 204, 140, .30), rgba(255, 204, 140, 0) 72%) padding-box,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, .22) 0 2px, rgba(255, 255, 255, .025) 2px 3px, transparent 3px 132px) padding-box,
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .018) 0 1px, transparent 1px 6px, rgba(0, 0, 0, .05) 6px 7px, transparent 7px 11px) padding-box,
+    linear-gradient(180deg, #2f1e11 0%, #24170c 100%) padding-box,
+    linear-gradient(90deg, #3a2513, #5b3c20 8%, #4a301a 50%, #5b3c20 92%, #3a2513) border-box;
+  box-shadow: inset 0 26px 40px rgba(0, 0, 0, .55), inset 0 -10px 30px rgba(0, 0, 0, .35), 0 40px 70px -34px rgba(0, 0, 0, .95), 0 0 0 1px rgba(201, 162, 74, .12); }
+.shelf-lamp { position: absolute; z-index: 2; top: 0; left: 50%; width: min(46%, 300px); height: 9px; transform: translateX(-50%); border-radius: 0 0 6px 6px; background: linear-gradient(180deg, #8a6b2d, #e0bd68 45%, #9a7631); box-shadow: 0 2px 4px rgba(0, 0, 0, .5); }
+.shelf-lamp::after { content: ""; position: absolute; left: 6%; right: 6%; top: 9px; height: 200px; background: linear-gradient(180deg, rgba(255, 214, 150, .16), rgba(255, 214, 150, 0)); clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%); pointer-events: none; }
+
+.den-page .shelf-row { container-type: inline-size; justify-content: center; gap: 4px; min-height: 0; padding: 0 2px; overflow: visible; }
+.den-page .shelf-row::before, .den-page .shelf-row::after { content: ""; flex: 0 0 11px; height: 118px; align-self: flex-end; border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, #7c5e25, #e2c06c 40%, #b38c3d 70%, #6e5220); box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), 3px 0 8px rgba(0, 0, 0, .45); }
+.den-page .shelf-row::after { box-shadow: 0 0 0 1px rgba(0, 0, 0, .35), -3px 0 8px rgba(0, 0, 0, .45); }
+.den-page .shelf-book, .den-page .shelf-book.open { --w: clamp(22px, calc((100cqw - 34px - var(--n) * 4px) / var(--n)), 54px); height: calc(var(--book-h, 230px) + 30px); transform: none; }
+.den-page .shelf-book:not(.open):hover { transform: translateY(-8px); }
+.den-page .shelf-slot { height: 250px; }
+.den-page .book-spine { background:
+    linear-gradient(90deg, rgba(0, 0, 0, .42) 0%, rgba(255, 255, 255, .16) 14%, rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, .14) 80%, rgba(0, 0, 0, .5) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 6%, rgba(0, 0, 0, 0) 94%, rgba(0, 0, 0, .3)),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 3px),
+    var(--spine); }
+.den-page .spine-criterion .book-spine { background: linear-gradient(90deg, rgba(0, 0, 0, .25), rgba(255, 255, 255, .12) 18%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, .3)), #ece8df; }
+/* The film taken off leaves a dark gap where its case stood. */
+.den-page .shelf-book.open .book-spine { transform: none; opacity: .14; filter: brightness(.3); }
+.den-page .shelf-book.open .shelf-book-button { border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(201, 162, 74, .5); }
+
+.shelf-pullout { position: absolute; z-index: 3; bottom: 30px; width: 150px; aspect-ratio: 2 / 3; padding: 0; overflow: hidden; border: 0; border-radius: 4px; background: #111; cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 26px 40px rgba(0, 0, 0, .7), 0 0 60px rgba(255, 204, 140, .12); transform-origin: center bottom; animation: shelf-pull .5s cubic-bezier(.2, .75, .25, 1) both; transition: left .35s cubic-bezier(.2, .75, .25, 1); }
+.shelf-pullout .cover-art { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.shelf-pullout .cover-art img { width: 100%; height: 100%; object-fit: cover; }
+.shelf-pullout:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+@keyframes shelf-pull { from { opacity: 0; transform: perspective(800px) translateY(24px) rotateY(72deg) scale(.82); } 60% { opacity: 1; } }
+
+.den-page .shelf-plank { position: relative; height: 30px; margin: 0 -18px; background: linear-gradient(180deg, #a07446 0%, #7a5433 14%, #5e3e22 50%, #3d2613 100%); box-shadow: inset 0 1px 0 rgba(255, 230, 190, .35), 0 16px 26px rgba(0, 0, 0, .6); }
+.shelf-nameplate { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 3px 12px; border-radius: 2px; background: linear-gradient(180deg, #e6c674, #b48d3d 55%, #8f6c2a); color: #3a2710; font: 700 .52rem/1 var(--sans); letter-spacing: .24em; text-transform: uppercase; text-shadow: 0 1px 0 rgba(255, 240, 200, .45); box-shadow: 0 1px 2px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(80, 55, 15, .4); white-space: nowrap; }
+.den-page .shelf-caption { width: min(100%, 860px); }
+
+.den-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.den-stats li { padding: 6px 12px; border: 1px solid rgba(201, 162, 74, .35); border-radius: 999px; color: #e6d6b6; font: 600 .72rem/1 var(--sans); letter-spacing: .04em; }
+
+.den-wings { display: grid; gap: 14px; width: min(100%, 860px); justify-self: center; padding-top: 22px; border-top: 1px solid rgba(201, 162, 74, .18); }
+.den-wings-heading h2 { margin: 0; font: 400 1.6rem/1.1 var(--den-serif); color: #f3e7cf; }
+.den-wings-heading p { margin: 4px 0 0; color: #b9a582; font-size: .85rem; }
+.den-wings-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 12px; margin: 0; padding: 0; list-style: none; }
+.den-wings-row button { position: relative; display: grid; gap: 7px; width: 100%; padding: 0; border: 0; background: none; color: #e6d6b6; text-align: left; cursor: pointer; }
+.den-wings-row .cover-art { aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 20px rgba(0, 0, 0, .5); transition: transform .2s ease; }
+.den-wings-row button:hover .cover-art, .den-wings-row button:focus-visible .cover-art { transform: translateY(-4px); }
+.den-wings-row button:focus-visible { outline: 2px solid var(--brass); outline-offset: 4px; border-radius: 6px; }
+.den-wings-add { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--brass); color: #1f140b; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.den-wings-add svg { width: 15px; height: 15px; }
+.den-wings-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 600 .76rem/1.3 var(--sans); }
+
+@media (max-width: 700px) {
+  .den-page .shelf-unit { --frame: 7px; padding: 46px 8px 0; }
+  .den-page .shelf-plank { margin: 0 -8px; height: 24px; }
+  .den-page .shelf-row { gap: 3px; }
+  .den-page .shelf-row::before, .den-page .shelf-row::after { flex-basis: 7px; height: 96px; }
+  .den-page .shelf-book, .den-page .shelf-book.open { --w: clamp(20px, calc((100cqw - 20px - var(--n) * 3px) / var(--n)), 46px); height: calc(var(--book-h, 230px) + 10px); }
+  .den-page .shelf-slot { height: 228px; }
+  .den-page .spine-title { font-size: clamp(.68rem, 2.6cqw, .9rem); }
+  .den-page .book-spine { gap: 7px; padding: 10px 0; }
+  .shelf-pullout { width: 136px; bottom: 26px; }
+  .den-wings-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .shelf-pullout { animation: none; transition: none; } }
+/* Each case is a size container, so narrow spines get short labels. */
+.band-short { display: none; }
+.den-page .shelf-book { container-type: inline-size; }
+@container (max-width: 30px) {
+  .band-long { display: none; }
+  .band-short { display: inline; }
+  .den-page .spine-year { font-size: .48rem; letter-spacing: -.02em; }
+  .den-page .spine-criterion-mark { width: 17px; height: 17px; font-size: .62rem; }
+}

@@ -20,7 +20,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { FormEvent, createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ import { PersonDetail } from "../components/person-detail";
 import { Accession } from "../components/detail-shared";
 import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
-import { DisplayShelf, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
+import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
@@ -129,7 +129,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.10";
+const APP_VERSION = "12.11";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -788,7 +788,7 @@ export default function Home() {
   const shelfFilms = useMemo(() => shelf.map((key) => ({ key, film: filmReferenceByKey.get(key) })).filter((entry): entry is { key: string; film: FilmReference } => Boolean(entry.film)), [shelf, filmReferenceByKey]);
   // Each shelf film shows the owned edition's cover when there is one (an
   // edition with its own cover first), otherwise the film's chosen poster.
-  const shelfBooks = useMemo<ShelfBook[]>(() => shelfFilms.map(({ key, film }) => {
+  const shelfBookFor = useCallback((key: string, film: FilmReference): ShelfBook => {
     const editions = ownedItems.filter((item) => filmKey(item.title, item.year) === key);
     const edition = editions.find((item) => item.cover || isUploadedImage(item.artworkUrl)) ?? editions[0];
     return {
@@ -801,7 +801,22 @@ export default function Home() {
       label: edition?.label,
       edition: edition?.edition,
     };
-  }), [shelfFilms, ownedItems, posterChoices]);
+  }, [ownedItems, posterChoices]);
+  const shelfBooks = useMemo<ShelfBook[]>(() => shelfFilms.map(({ key, film }) => shelfBookFor(key, film)), [shelfFilms, shelfBookFor]);
+  // Owned films not on the shelf yet, newest first: one tap puts them up.
+  const shelfCandidates = useMemo<ShelfBook[]>(() => {
+    const seen = new Set(shelf);
+    const books: ShelfBook[] = [];
+    for (const item of [...ownedItems].sort((a, b) => b.addedAt - a.addedAt)) {
+      const key = filmKey(item.title, item.year);
+      const film = filmReferenceByKey.get(key);
+      if (seen.has(key) || !film) continue;
+      seen.add(key);
+      books.push(shelfBookFor(key, film));
+      if (books.length >= 12) break;
+    }
+    return books;
+  }, [ownedItems, shelf, filmReferenceByKey, shelfBookFor]);
   function moveOnShelf(key: string, direction: -1 | 1) {
     setShelf((current) => {
       const index = current.indexOf(key);
@@ -1094,6 +1109,7 @@ export default function Home() {
           <header className="den-header">
             <h1 id="den-title">My Shelf</h1>
             <p>Private collection · {shelfBooks.length} of {SHELF_LIMIT} on display</p>
+            <span className="den-ornament" aria-hidden="true" />
           </header>
           {profileMessage && <p className="profile-message" role="status">{profileMessage}</p>}
           <DisplayShelf
@@ -1104,7 +1120,14 @@ export default function Home() {
             onBrowse={() => changeTab("library")}
             renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
           />
-          {shelfBooks.length > 0 && <p className="den-note">Add a film with the Shelf button on its page. An edition you own shows its own cover.</p>}
+          {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}
+          {shelfCandidates.length > 0 && shelfBooks.length < SHELF_LIMIT && <section className="den-wings" aria-labelledby="den-wings-title">
+            <div className="den-wings-heading"><h2 id="den-wings-title">Waiting in the wings</h2><p>Films you own. Tap one to put it on the shelf.</p></div>
+            <ul className="den-wings-row">
+              {shelfCandidates.map((book) => <li key={book.key}><button type="button" onClick={() => toggleShelf(book.key)}><span className="sr-only">Put {book.title} on the shelf</span><CoverImage title={book.title} year={book.year} cover={book.coverSrc} /><span className="den-wings-add" aria-hidden="true"><Plus /></span><span className="den-wings-title" aria-hidden="true">{book.title}</span></button></li>)}
+            </ul>
+          </section>}
+          <p className="den-note">{shelfBooks.length >= SHELF_LIMIT ? "The shelf is full. Take a film off to make room." : "Add any film with the Shelf button on its page. An edition you own shows its own cover."}</p>
         </section>}
         {route.kind === "film" && <FilmDetail
           filmId={route.key}
