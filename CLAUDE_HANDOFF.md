@@ -201,3 +201,8 @@ Do not replace posters with person/director images. Future poster matching shoul
 - `DiscItem.condition` ("new" | "used", optional) and `DiscItem.source` (store, free text up to 60 characters, with suggestions from `COMMON_STORES` plus stores already used). Owned editions only; in backups and the CSV export.
 - `valueCollection` now returns a range per edition and in total (`low`/`high`, `totalLow`/`totalHigh`): the span of "Worth now" and price paid, or the 25th–75th percentile of comparable editions (same format and condition first: source `similar`). Also `byStore` and `byCondition`.
 - Value page shows the range, "Where you buy" and "New and second-hand". `ROADMAP.md` has notes on eBay, Amazon and iMusic as automatic price sources.
+
+## v12.15 — worth first, spending private
+
+- The value page leads with worth (range, average worth, top edition, how many you valued). Spending (you paid, average paid, worth vs paid, where you buy, new and second-hand, the Paid column by format) sits in a "Spending" section behind a switch, off by default.
+- The switch is saved in a new key `disc-archive:show-spending:v1` ("1" or "0"); existing keys are unchanged. Home's fourth stat is now Worth (whole dollars under $1,000, then compact, e.g. $4.2K) and the Home value card no longer mentions spending.

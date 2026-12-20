@@ -43,6 +43,16 @@ offline. Do this first, then the social features one at a time.
    starting with "for trade / for sale" flags on items and links between
    users before handling money.
 
+## Smaller features (no accounts needed)
+
+- **Wantlist targets**: a "pay up to" price per wanted edition, total for
+  the wantlist, and later an alert when eBay prices drop below it.
+- **Spending over time**: by month and year from purchase dates, inside the
+  private Spending section (hidden unless switched on, as since v12.15).
+- **Barcode scanning**: add an edition by scanning the case with the phone
+  camera (needs a barcode-to-edition source; check terms).
+- **Shelf themes**: other cabinet styles for the shelf page.
+
 ## TV shows
 
 Needed before a public launch: collectors own season box sets.

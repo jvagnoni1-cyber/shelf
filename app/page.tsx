@@ -135,14 +135,18 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // Up to ten films on the Home shelf. Seeded from the old Top Four the first
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
+// New in 12.15: whether the value page shows spending (off unless chosen).
+const SPENDING_KEY = "disc-archive:show-spending:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.14";
+const APP_VERSION = "12.15";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
 const PACKAGINGS = ["All", "Standard", "Steelbook", "Digibook", "Slipcover", "Collector's Edition", "Limited Edition"];
 
 const COMMON_STORES = ["eBay", "Amazon", "iMusic", "JB Hi-Fi", "Sanity", "Big W", "Kmart", "Umbrella Entertainment", "Imprint (Via Vision)", "Criterion", "Arrow Video", "Second-hand shop", "Market or fair", "Gift"];
+// Short form for small stat tiles: $382, $4.2K, $12K.
+const compactMoney = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", notation: "compact", maximumFractionDigits: 1 });
 const wholeMoney = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("en-AU", {
   style: "currency",
@@ -633,6 +637,7 @@ export default function Home() {
         savedSnapshot.current = raw.includes('"data:image/') ? "" : JSON.stringify(restored);
       } else savedSnapshot.current = "[]";
       canSave.current = true;
+      setShowSpending(localStorage.getItem(SPENDING_KEY) === "1");
       const storedView = localStorage.getItem(VIEW_KEY);
       if (storedView === "list" || storedView === "grid") setView(storedView);
       const storedRatings: unknown = JSON.parse(localStorage.getItem(RATINGS_KEY) || "{}");
@@ -879,11 +884,15 @@ export default function Home() {
   const ratedValues = Object.values(ratings);
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
   const collectionValue = useMemo(() => valueCollection(items), [items]);
+  const [showSpending, setShowSpending] = useState(false);
+  function toggleSpending() {
+    setShowSpending((current) => {
+      try { localStorage.setItem(SPENDING_KEY, current ? "0" : "1"); } catch { /* Optional preference. */ }
+      return !current;
+    });
+  }
   // Suggestions for "Bought from": stores already used, then common ones.
   const storeOptions = useMemo(() => uniqueSorted([...items.map((item) => item.source ?? ""), ...COMMON_STORES]), [items]);
-  // Average price paid, over owned editions that have a price recorded.
-  const pricedItems = ownedItems.filter((item) => typeof item.price === "number" && item.price > 0);
-  const averagePaid = pricedItems.length ? pricedItems.reduce((sum, item) => sum + (item.price ?? 0), 0) / pricedItems.length : 0;
 
   const pageCount = tab === "library" ? Math.max(1, Math.ceil(records.length / PAGE_SIZE)) : 1;
   const visibleRecords = tab === "library" ? records.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE) : records;
@@ -1194,6 +1203,8 @@ export default function Home() {
         />}
         {route.kind === "value" && <CollectionValuePage
           value={collectionValue}
+          showSpending={showSpending}
+          onToggleSpending={toggleSpending}
           onBack={leaveRoute}
           onEdit={openItemEditor}
           renderCover={(item) => <CoverImage title={item.title} year={item.year} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(filmKey(item.title, item.year))} cover={item.cover} />}
@@ -1233,7 +1244,7 @@ export default function Home() {
                   <div><strong>{ownedItems.length}</strong><span>Collected</span></div>
                   <div><strong>{wantedItems.length}</strong><span>Wanted</span></div>
                   <div title={`${ratedValues.length} rated`}><strong>{personalAverage ? `★${personalAverage.toFixed(1)}` : "—"}</strong><span>Avg rating</span></div>
-                  <div title={`${pricedItems.length} with a price`}><strong>{averagePaid ? wholeMoney.format(averagePaid) : "—"}</strong><span>Avg paid</span></div>
+                  <div><strong>{collectionValue.totalWorth ? (collectionValue.totalWorth < 1000 ? wholeMoney : compactMoney).format(collectionValue.totalWorth) : "—"}</strong><span>Worth</span></div>
                 </div>
               </div>
             </section>
@@ -1256,7 +1267,7 @@ export default function Home() {
                 <span className="value-teaser-text">
                   <span className="value-teaser-kicker">Collection value</span>
                   <span className="value-teaser-total">{collectionValue.totalWorth ? (Math.round(collectionValue.totalLow) === Math.round(collectionValue.totalHigh) ? wholeMoney.format(collectionValue.totalHigh) : `${wholeMoney.format(collectionValue.totalLow)}–${wholeMoney.format(collectionValue.totalHigh)}`) : "Add prices"}</span>
-                  <span className="value-teaser-meta">{collectionValue.totalPaid ? `You paid ${wholeMoney.format(collectionValue.totalPaid)} · avg ${wholeMoney.format(collectionValue.averagePaid)} an edition` : "Add what you paid to see your collection's worth"}</span>
+                  <span className="value-teaser-meta">{collectionValue.totalWorth ? `Best guess ${wholeMoney.format(collectionValue.totalWorth)} · ${collectionValue.count} ${collectionValue.count === 1 ? "edition" : "editions"}` : "Add prices to see what your collection is worth"}</span>
                 </span>
                 <ArrowRight aria-hidden="true" />
               </button>
