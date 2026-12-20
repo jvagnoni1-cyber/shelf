@@ -178,7 +178,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.23";
+const APP_VERSION = "12.24";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -1318,7 +1318,7 @@ export default function Home() {
         <div className="header-main">
           <button type="button" className="brand-lockup" onClick={() => changeTab("home")}>
             <span className="brand-disc"><Disc3 aria-hidden="true" /></span>
-            <div><span className="brand-name">shelf</span><span className="sr-only"> home</span><span className="brand-subtitle" aria-hidden="true">YOUR FILMS. YOUR EDITIONS.</span></div>
+            <div><span className="brand-name">shelf</span><span className="sr-only"> home</span><span className="brand-subtitle" aria-hidden="true">LONG LIVE PHYSICAL MEDIA.</span></div>
           </button>
           <div className="header-actions">
             <Button type="button" variant="ghost" className="profile-button" onClick={openProfile} aria-current={route.kind === "profile" || route.kind === "people" ? "page" : undefined}><span className="profile-avatar" aria-hidden="true">{headerInitials || <UserRound />}</span> <span className="profile-button-label">Profile</span></Button>
@@ -1523,8 +1523,8 @@ export default function Home() {
               </div>
               <div className="wall-fade" aria-hidden="true" />
               <div className="wall-copy">
-                <h1 id="wall-title">Pull one off the&nbsp;shelf.</h1>
-                <p>Catalogue every disc you own, put your ten favourites on display and see what your collection is worth.</p>
+                <h1 id="wall-title">Some films are<br /> worth&nbsp;owning.</h1>
+                <p>Streaming comes and goes. Your collection stays. Catalogue your films, showcase your favourites and find your next addition.</p>
                 <div className="wall-actions">
                   <button type="button" className="wall-action primary" onClick={openShelf}><LibraryIcon aria-hidden="true" /> Visit my shelf</button>
                   <button type="button" className="wall-action" onClick={openProfile}><UserRound aria-hidden="true" /> My profile</button>

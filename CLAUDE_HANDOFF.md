@@ -271,3 +271,7 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Cinematic: the poster shows clearly at the top; the title sits low over a dark fade. Filmstrip: matte black, centred title, a framed picture (zoomed on the upper part of the poster) at the foot. Collection shelves have 4px gaps.
 - Home: "Visit my shelf" is now the first button in the hero (My profile beside it).
 - Side-by-side check with the owner's reference films: scratchpad `ref.mjs`.
+
+## v12.24 — new Home copy
+
+- Hero: "Some films are / worth owning." with "Streaming comes and goes. Your collection stays. Catalogue your films, showcase your favourites and find your next addition." Brand subtitle: "LONG LIVE PHYSICAL MEDIA." (still hidden under 700px wide, as before).
