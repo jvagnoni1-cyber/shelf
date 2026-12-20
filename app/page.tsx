@@ -54,15 +54,22 @@ import { useFilmCredits } from "../lib/use-credits";
 import { BOOKEND_DESIGNS, BookendArt, bookendSettingsFrom, DEFAULT_BOOKENDS, ENGRAVING_LIMIT, type BookendSettings } from "../components/bookends";
 import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, spineStyleFor, type ShelfBook } from "../components/display-shelf";
 import { LibraryStacks, type StackBook } from "../components/library-stacks";
+import { AccountPanel, initialsOf } from "../components/account-panel";
+import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
+import { useCloudAccount } from "../lib/use-cloud-account";
+import type { StateRow } from "../lib/cloud-sync";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
   if (/^#\/profile\/?$/.test(hash)) return { kind: "profile" };
+  if (/^#\/people\/?$/.test(hash)) return { kind: "people" };
+  const user = hash.match(/^#\/(?:u\/|@)([A-Za-z0-9_]{3,20})\/?$/);
+  if (user) return { kind: "user", username: user[1].toLowerCase() };
   if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
   if (/^#\/value\/?$/.test(hash)) return { kind: "value" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
@@ -168,7 +175,7 @@ const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(
 const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.19";
+const APP_VERSION = "12.20";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -621,6 +628,14 @@ export default function Home() {
     window.location.hash = "/profile";
     window.scrollTo({ top: 0 });
   }
+  function openPeople() {
+    window.location.hash = "/people";
+    window.scrollTo({ top: 0 });
+  }
+  function openUser(username: string) {
+    window.location.hash = `/@${username}`;
+    window.scrollTo({ top: 0 });
+  }
   function openShelf() {
     window.location.hash = "/shelf";
     window.scrollTo({ top: 0 });
@@ -907,6 +922,7 @@ export default function Home() {
     setProfileName(clean);
     setEditingName(false);
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: clean })); } catch { /* Optional preference. */ }
+    if (account.user) void account.saveProfile({ display_name: clean }).catch(() => undefined);
   }
   const profileInitials = profileName.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase() ?? "").join("");
   const collectorSince = useMemo(() => {
@@ -1215,6 +1231,37 @@ export default function Home() {
     }
   }
 
+  // Accounts: this device's data syncs with the signed-in account.
+  const cloudState = useMemo<StateRow>(() => ({ shelf, ratings, shelf_theme: shelfTheme, bookends: bookends as unknown as Record<string, unknown>, poster_choices: posterChoices }), [shelf, ratings, shelfTheme, bookends, posterChoices]);
+  const applyCloudState = useCallback((state: StateRow) => {
+    if (Array.isArray(state.shelf)) setShelf(canonicalKeyList(state.shelf.filter((value): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
+    if (state.ratings && typeof state.ratings === "object") setRatings(canonicalKeyMap(Object.fromEntries(Object.entries(state.ratings).filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] >= 0.5 && entry[1] <= 5 && entry[1] * 2 === Math.round(entry[1] * 2)))));
+    const theme = state.shelf_theme === "video" ? "neon" : state.shelf_theme;
+    if (isShelfTheme(theme)) { setShelfTheme(theme); try { localStorage.setItem(SHELF_THEME_KEY, theme); } catch { /* Optional preference. */ } }
+    const nextBookends = bookendSettingsFrom(state.bookends);
+    setBookends(nextBookends);
+    try { localStorage.setItem(BOOKENDS_KEY, JSON.stringify(nextBookends)); } catch { /* Optional preference. */ }
+    if (state.poster_choices && typeof state.poster_choices === "object") setPosterChoices(canonicalKeyMap(Object.fromEntries(Object.entries(state.poster_choices).filter((entry): entry is [string, string] => typeof entry[1] === "string" && LOCAL_POSTER.test(entry[1])))));
+  }, []);
+  const account = useCloudAccount({ hydrated, items, setItems, state: cloudState, applyState: applyCloudState, worth: collectionValue.totalWorth });
+  const me = account.user?.id ?? "";
+  // The account's name is the profile name once signed in.
+  const accountName = account.profile?.display_name ?? "";
+  const accountSave = account.saveProfile;
+  useEffect(() => {
+    if (!account.profile) return;
+    if (accountName && accountName !== profileName) {
+      setProfileName(accountName);
+      try { localStorage.setItem(PROFILE_KEY, JSON.stringify({ name: accountName })); } catch { /* Optional preference. */ }
+    } else if (!accountName && profileName) void accountSave({ display_name: profileName }).catch(() => undefined);
+  }, [account.profile, accountName, accountSave, profileName]);
+  const headerInitials = profileInitials || (account.profile ? initialsOf(account.profile.username) : "");
+  const filmForKey = useCallback((key: string) => {
+    const film = filmReferenceByKey.get(key);
+    return film ? { title: film.title, year: film.year || undefined, artworkUrl: libraryArtworkByFilm.get(key) ?? film.artworkUrl } : undefined;
+  }, [filmReferenceByKey, libraryArtworkByFilm]);
+  const renderPoster = useCallback((film: PosterArgs) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} cover={film.cover} />, []);
+
   const sortOptions = tab === "library"
     ? [["az", "Title A–Z"], ["year-new", "Year: newest"], ["year-old", "Year: oldest"]]
     : tab === "owned"
@@ -1231,7 +1278,7 @@ export default function Home() {
             <div><span className="brand-name">shelf</span><span className="sr-only"> home</span><span className="brand-subtitle" aria-hidden="true">YOUR FILMS. YOUR EDITIONS.</span></div>
           </button>
           <div className="header-actions">
-            <Button type="button" variant="ghost" className="profile-button" onClick={openProfile} aria-current={route.kind === "profile" ? "page" : undefined}><span className="profile-avatar" aria-hidden="true">{profileInitials || <UserRound />}</span> <span className="profile-button-label">Profile</span></Button>
+            <Button type="button" variant="ghost" className="profile-button" onClick={openProfile} aria-current={route.kind === "profile" || route.kind === "people" ? "page" : undefined}><span className="profile-avatar" aria-hidden="true">{headerInitials || <UserRound />}</span> <span className="profile-button-label">Profile</span></Button>
             <Button type="button" variant="ghost" className="settings-button" onClick={() => (route.kind === "settings" ? leaveRoute() : openSettings())} aria-current={route.kind === "settings" ? "page" : undefined} aria-label="Settings"><Settings /> <span>Settings</span></Button>
             <Button type="button" className="add-title-button" onClick={openBlankEditor}><Plus /> <span>Add title</span></Button>
           </div>
@@ -1337,6 +1384,7 @@ export default function Home() {
           <DetailBack onBack={leaveRoute} />
           <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
           {storageError && <p role="alert" className="data-warning">{storageError}</p>}
+          <AccountPanel account={account} localName={profileName} />
           <section className="settings-panel" aria-labelledby="settings-app">
             <div><h2 id="settings-app">App</h2><p>Install Shelf on this device, or update it to the latest version. Updating never removes your collection.</p></div>
             <div className="backup-actions"><InstallAppButton disabled={Boolean(storageError) || editorOpen} /></div>
@@ -1365,8 +1413,13 @@ export default function Home() {
                 <Button type="button" size="sm" variant="ghost" onClick={() => setEditingName(false)}>Cancel</Button>
               </form> : <h1 id="profile-title">{profileName || "Your profile"} <button type="button" className="profile-edit-name" onClick={() => { setNameDraft(profileName); setEditingName(true); }} aria-label={profileName ? "Change your name" : "Add your name"}><Pencil aria-hidden="true" /></button></h1>}
               <p>{collectorSince ? `Collecting since ${collectorSince}` : "Add your first edition to start your collection"}</p>
+              {me && account.profile && <OwnFollowLine me={me} username={account.profile.username} onOpenPeople={openPeople} />}
             </div>
           </section>
+          {account.configured && !account.user && <button type="button" className="value-teaser account-teaser" onClick={openSettings}>
+            <span className="value-teaser-text"><span className="value-teaser-kicker">Accounts</span><span className="account-teaser-title">Create your Shelf account</span><span className="value-teaser-meta">Sync this collection to every device and follow your friends&rsquo; shelves.</span></span>
+            <ArrowRight aria-hidden="true" />
+          </button>}
 
           <div className="profile-stats profile-figures" aria-label="Collection summary">
             <button type="button" onClick={() => changeTab("owned")}><strong>{ownedItems.length}</strong><span>Collected</span></button>
@@ -1413,6 +1466,8 @@ export default function Home() {
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
         </div>}
+        {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
+        {route.kind === "user" && (me ? <PublicProfilePage key={route.username} username={route.username} me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} /> : <section className="people-page"><h1>@{route.username}</h1><p className="people-empty">Sign in to see their shelf.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
         {tab === "home" ? (
@@ -1428,9 +1483,12 @@ export default function Home() {
                 <div className="wall-actions">
                   <button type="button" className="wall-action primary" onClick={openProfile}><UserRound aria-hidden="true" /> My profile</button>
                   <button type="button" className="wall-action" onClick={() => changeTab("library")}><LibraryBig aria-hidden="true" /> Browse the library</button>
+                  {account.configured && !account.user && <button type="button" className="wall-action" onClick={openSettings}>Sign in</button>}
                 </div>
               </div>
             </section>
+
+            {me && <FollowFeed me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenUser={openUser} onFindPeople={openPeople} />}
 
             <section className="home-section" aria-labelledby="home-features-title">
               <h2 id="home-features-title" className="sr-only">What Shelf does</h2>

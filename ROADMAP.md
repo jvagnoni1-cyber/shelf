@@ -95,3 +95,7 @@ when signing up).
   editions (so one user's "Criterion 4K, 2023" matches another's), like
   Discogs releases. Collect price, condition, store and date per purchase;
   show low, median and high once enough people report.
+
+## Accounts (v12.20)
+
+Built: Supabase sign-up/sign-in (email and password), sync across devices, public profiles at `#/@username`, following, and a friends feed on Home. Next: syncing uploaded cover photos (Supabase Storage), password reset emails (needs an email service such as Resend set as Supabase's SMTP), Play Store / App Store listings, and comments, lists and notifications.

@@ -33,7 +33,7 @@ function StackSpine({ book, selected, onSelect }: { book: StackBook; selected: b
 export function LibraryStacks({ books, onOpenFilm, onEdit, renderCover }: {
   books: StackBook[];
   onOpenFilm: (key: string) => void;
-  onEdit: (id: string) => void;
+  onEdit?: (id: string) => void;
   renderCover: (book: StackBook) => ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export function LibraryStacks({ books, onOpenFilm, onEdit, renderCover }: {
               {(selected.label || selected.format || selected.edition) && <p className="stacks-detail-edition">{[selected.label, selected.format, selected.edition].filter(Boolean).join(" · ")}</p>}
               <div className="stacks-detail-actions">
                 <button type="button" onClick={() => onOpenFilm(selected.key)}><Film aria-hidden="true" /> Open film</button>
-                <button type="button" onClick={() => onEdit(selected.id)}><PencilLine aria-hidden="true" /> Edit edition</button>
+                {onEdit && <button type="button" onClick={() => onEdit(selected.id)}><PencilLine aria-hidden="true" /> Edit edition</button>}
               </div>
             </div>
             <button type="button" className="stacks-detail-close" onClick={() => setSelectedId(null)} aria-label="Put it back"><X aria-hidden="true" /></button>

@@ -1,0 +1,173 @@
+-- Shelf accounts: profiles, synced collections and following.
+-- Run once in the Supabase SQL editor (Dashboard > SQL Editor > New query).
+-- It is safe to run again: everything is created only if missing.
+--
+-- Privacy model
+--   * Everything a person saves lives in tables only they can read or write
+--     (row level security: user_id = auth.uid()).
+--   * Other signed-in people read through two views that expose only the
+--     public columns: public_editions (no price, worth, notes, purchase date,
+--     shop or condition) and public_user_state (no poster choices).
+--   * Profiles and follows are readable by anyone signed in; each person can
+--     only change their own.
+
+-- ---------------------------------------------------------------- profiles
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  username text not null check (username ~ '^[a-z0-9_]{3,20}$'),
+  display_name text not null default '' check (char_length(display_name) <= 40),
+  show_worth boolean not null default false,
+  worth numeric(12, 2) check (worth is null or worth >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists profiles_username_key on public.profiles (lower(username));
+
+alter table public.profiles enable row level security;
+drop policy if exists "profiles are visible to signed-in people" on public.profiles;
+create policy "profiles are visible to signed-in people" on public.profiles for select to authenticated using (true);
+drop policy if exists "people edit their own profile" on public.profiles;
+create policy "people edit their own profile" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+
+-- A profile is made with the account, from the username given at sign-up.
+-- A taken or invalid username stops the sign-up, so no account is left
+-- without a profile.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.profiles (id, username, display_name)
+  values (
+    new.id,
+    lower(coalesce(new.raw_user_meta_data ->> 'username', '')),
+    left(coalesce(new.raw_user_meta_data ->> 'display_name', ''), 40)
+  );
+  return new;
+end;
+$$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+
+-- Lets the sign-up form check a username before creating the account.
+create or replace function public.username_available(name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select lower(name) ~ '^[a-z0-9_]{3,20}$'
+    and not exists (select 1 from public.profiles where lower(username) = lower(name));
+$$;
+revoke all on function public.username_available(text) from public;
+grant execute on function public.username_available(text) to anon, authenticated;
+
+-- ---------------------------------------------------------------- editions
+create table if not exists public.editions (
+  user_id uuid not null references auth.users (id) on delete cascade default auth.uid(),
+  id text not null check (char_length(id) between 1 and 64),
+  status text not null check (status in ('owned', 'wanted')),
+  title text not null check (char_length(title) between 1 and 300),
+  year integer check (year is null or year between 1870 and 2100),
+  director text not null default '' check (char_length(director) <= 300),
+  genre text not null default '' check (char_length(genre) <= 80),
+  format text not null default '' check (char_length(format) <= 80),
+  packaging text not null default '' check (char_length(packaging) <= 80),
+  edition text not null default '' check (char_length(edition) <= 300),
+  region text not null default '' check (char_length(region) <= 40),
+  label text not null default '' check (char_length(label) <= 120),
+  cover text not null default '' check (char_length(cover) <= 200),
+  artwork_url text not null default '' check (char_length(artwork_url) <= 200),
+  pressing_year text not null default '' check (char_length(pressing_year) <= 20),
+  country text not null default '' check (char_length(country) <= 80),
+  disc_count text not null default '' check (char_length(disc_count) <= 20),
+  extras text not null default '' check (char_length(extras) <= 2000),
+  added_at bigint not null default 0,
+  -- Private: only the owner can read these (see public_editions).
+  price numeric(10, 2) check (price is null or price >= 0),
+  worth numeric(10, 2) check (worth is null or worth >= 0),
+  condition text check (condition is null or condition in ('new', 'used')),
+  source text not null default '' check (char_length(source) <= 60),
+  bought_on text not null default '' check (char_length(bought_on) <= 20),
+  notes text not null default '' check (char_length(notes) <= 5000),
+  deleted boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+create index if not exists editions_feed_idx on public.editions (user_id, added_at desc) where not deleted;
+
+alter table public.editions enable row level security;
+drop policy if exists "people read their own editions" on public.editions;
+create policy "people read their own editions" on public.editions for select to authenticated using (user_id = auth.uid());
+drop policy if exists "people add their own editions" on public.editions;
+create policy "people add their own editions" on public.editions for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "people change their own editions" on public.editions;
+create policy "people change their own editions" on public.editions for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "people remove their own editions" on public.editions;
+create policy "people remove their own editions" on public.editions for delete to authenticated using (user_id = auth.uid());
+
+-- The server stamps every change, so devices compare server times only.
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists editions_touch on public.editions;
+create trigger editions_touch before insert or update on public.editions for each row execute function public.touch_updated_at();
+drop trigger if exists profiles_touch on public.profiles;
+create trigger profiles_touch before update on public.profiles for each row execute function public.touch_updated_at();
+
+-- What other people may see of a collection. The view runs with its owner's
+-- rights (so it can read every row) but only ever returns these columns.
+create or replace view public.public_editions with (security_invoker = false) as
+  select user_id, id, status, title, year, director, genre, format, packaging, edition, region, label, cover, artwork_url,
+         pressing_year, country, disc_count, extras, added_at
+  from public.editions where not deleted;
+revoke all on public.public_editions from anon, public;
+grant select on public.public_editions to authenticated;
+
+-- ---------------------------------------------------------------- shelf, ratings and looks
+create table if not exists public.user_state (
+  user_id uuid primary key references auth.users (id) on delete cascade default auth.uid(),
+  shelf jsonb not null default '[]' check (jsonb_typeof(shelf) = 'array' and jsonb_array_length(shelf) <= 10),
+  ratings jsonb not null default '{}' check (jsonb_typeof(ratings) = 'object'),
+  shelf_theme text not null default 'den' check (char_length(shelf_theme) <= 20),
+  bookends jsonb not null default '{}' check (jsonb_typeof(bookends) = 'object'),
+  -- Private
+  poster_choices jsonb not null default '{}' check (jsonb_typeof(poster_choices) = 'object'),
+  updated_at timestamptz not null default now()
+);
+alter table public.user_state enable row level security;
+drop policy if exists "people read their own state" on public.user_state;
+create policy "people read their own state" on public.user_state for select to authenticated using (user_id = auth.uid());
+drop policy if exists "people add their own state" on public.user_state;
+create policy "people add their own state" on public.user_state for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "people change their own state" on public.user_state;
+create policy "people change their own state" on public.user_state for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop trigger if exists user_state_touch on public.user_state;
+create trigger user_state_touch before insert or update on public.user_state for each row execute function public.touch_updated_at();
+
+create or replace view public.public_user_state with (security_invoker = false) as
+  select user_id, shelf, ratings, shelf_theme, bookends from public.user_state;
+revoke all on public.public_user_state from anon, public;
+grant select on public.public_user_state to authenticated;
+
+-- ---------------------------------------------------------------- following
+create table if not exists public.follows (
+  follower_id uuid not null references auth.users (id) on delete cascade default auth.uid(),
+  followee_id uuid not null references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, followee_id),
+  check (follower_id <> followee_id)
+);
+create index if not exists follows_followee_idx on public.follows (followee_id);
+alter table public.follows enable row level security;
+drop policy if exists "follows are visible to signed-in people" on public.follows;
+create policy "follows are visible to signed-in people" on public.follows for select to authenticated using (true);
+drop policy if exists "people follow as themselves" on public.follows;
+create policy "people follow as themselves" on public.follows for insert to authenticated with check (follower_id = auth.uid());
+drop policy if exists "people unfollow as themselves" on public.follows;
+create policy "people unfollow as themselves" on public.follows for delete to authenticated using (follower_id = auth.uid());
+
+-- Nothing here is for signed-out visitors.
+revoke all on public.profiles, public.editions, public.user_state, public.follows from anon;
+grant select, insert, update, delete on public.editions to authenticated;
+grant select, insert, update on public.user_state to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, delete on public.follows to authenticated;

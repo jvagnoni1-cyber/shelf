@@ -1,0 +1,171 @@
+"use client";
+// Network calls for accounts, sync and following (Supabase). The library is
+// loaded only when accounts are used, so the first page stays light.
+import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./cloud-config";
+import type { EditionRow, RemoteEditionRow, RemoteStateRow, StateRow } from "./cloud-sync";
+
+export const cloudConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
+
+let clientPromise: Promise<SupabaseClient> | null = null;
+export function cloud(): Promise<SupabaseClient> {
+  if (!cloudConfigured) return Promise.reject(new Error("Accounts are not set up yet."));
+  clientPromise ??= import("@supabase/supabase-js").then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "shelf-auth" },
+  }));
+  return clientPromise;
+}
+
+export type Profile = { id: string; username: string; display_name: string; show_worth: boolean; worth: number | null; created_at: string };
+export type PublicEdition = Omit<EditionRow, "price" | "worth" | "condition" | "source" | "bought_on" | "notes" | "deleted"> & { user_id: string };
+export type PublicState = { user_id: string; shelf: string[]; ratings: Record<string, number>; shelf_theme: string; bookends: Record<string, unknown> };
+export type FeedEntry = { edition: PublicEdition; profile: Profile };
+
+const PROFILE_COLUMNS = "id, username, display_name, show_worth, worth, created_at";
+
+// Plain-English versions of the errors people are likely to meet.
+export function friendlyError(error: unknown): string {
+  const message = error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? String((error as { message: unknown }).message) : String(error);
+  if (/invalid login credentials/i.test(message)) return "That email and password don't match an account.";
+  if (/already registered|already exists/i.test(message)) return "There is already an account with that email. Sign in instead.";
+  if (/email not confirmed/i.test(message)) return "Confirm your email first: open the link we sent you.";
+  if (/password should be at least|weak password/i.test(message)) return "Choose a longer password (at least 8 characters).";
+  if (/database error saving new user/i.test(message)) return "That username was just taken. Try another.";
+  if (/rate limit|too many/i.test(message)) return "Too many tries. Wait a minute and try again.";
+  if (/failed to fetch|network|load failed/i.test(message)) return "Can't reach Shelf's server. Check your connection.";
+  return message || "Something went wrong.";
+}
+
+async function must<R extends { data: unknown; error: unknown }>(promise: PromiseLike<R>): Promise<R["data"]> {
+  const { data, error } = await promise;
+  if (error) throw error instanceof Error ? error : new Error(friendlyError(error));
+  return data;
+}
+
+export async function currentUser(): Promise<User | null> {
+  const client = await cloud();
+  const { data } = await client.auth.getSession();
+  return data.session?.user ?? null;
+}
+export async function onAuthChange(callback: (user: User | null) => void) {
+  const client = await cloud();
+  const { data } = client.auth.onAuthStateChange((_event, session) => callback(session?.user ?? null));
+  return () => data.subscription.unsubscribe();
+}
+export async function usernameAvailable(name: string) {
+  const client = await cloud();
+  return Boolean(await must(client.rpc("username_available", { name })));
+}
+export async function signUp(email: string, password: string, username: string, displayName: string) {
+  const client = await cloud();
+  const data = await must(client.auth.signUp({ email, password, options: { data: { username, display_name: displayName } } }));
+  return { user: data.user, confirmEmail: !data.session };
+}
+export async function signIn(email: string, password: string) {
+  const client = await cloud();
+  return (await must(client.auth.signInWithPassword({ email, password }))).user as User;
+}
+export async function signOut() {
+  const client = await cloud();
+  await client.auth.signOut();
+}
+
+export async function getProfile(id: string): Promise<Profile | null> {
+  const client = await cloud();
+  return must(client.from("profiles").select(PROFILE_COLUMNS).eq("id", id).maybeSingle());
+}
+export async function profileByUsername(username: string): Promise<Profile | null> {
+  const client = await cloud();
+  return must(client.from("profiles").select(PROFILE_COLUMNS).ilike("username", username.replace(/[%_\\]/g, "\\$&")).maybeSingle());
+}
+export async function updateProfile(id: string, patch: Partial<Pick<Profile, "display_name" | "show_worth" | "worth" | "username">>) {
+  const client = await cloud();
+  return must(client.from("profiles").update(patch).eq("id", id).select(PROFILE_COLUMNS).single()) as Promise<Profile>;
+}
+export async function searchProfiles(term: string): Promise<Profile[]> {
+  const client = await cloud();
+  const clean = term.trim().replace(/[%_\\,()]/g, "");
+  if (!clean) return [];
+  return ((await must(client.from("profiles").select(PROFILE_COLUMNS).or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`).order("username").limit(20))) ?? []) as Profile[];
+}
+
+// ---- Own collection
+export async function fetchMyEditions(userId: string): Promise<RemoteEditionRow[]> {
+  const client = await cloud();
+  const rows: RemoteEditionRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = await must(client.from("editions").select("*").eq("user_id", userId).order("id").range(from, from + 999)) as RemoteEditionRow[];
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
+export async function upsertEditions(rows: EditionRow[]): Promise<{ id: string; updated_at: string }[]> {
+  const client = await cloud();
+  const out: { id: string; updated_at: string }[] = [];
+  for (let index = 0; index < rows.length; index += 200) {
+    out.push(...(await must(client.from("editions").upsert(rows.slice(index, index + 200), { onConflict: "user_id,id" }).select("id, updated_at")) as { id: string; updated_at: string }[]));
+  }
+  return out;
+}
+export async function fetchMyState(userId: string): Promise<RemoteStateRow | null> {
+  const client = await cloud();
+  return must(client.from("user_state").select("shelf, ratings, shelf_theme, bookends, poster_choices, updated_at").eq("user_id", userId).maybeSingle());
+}
+export async function upsertState(state: StateRow): Promise<string> {
+  const client = await cloud();
+  const row = await must(client.from("user_state").upsert(state, { onConflict: "user_id" }).select("updated_at").single()) as { updated_at: string };
+  return row.updated_at;
+}
+
+// ---- Other people
+export async function publicCollection(userId: string) {
+  const client = await cloud();
+  const [editions, state] = await Promise.all([
+    must(client.from("public_editions").select("*").eq("user_id", userId).order("added_at", { ascending: false }).limit(5000)) as Promise<PublicEdition[]>,
+    must(client.from("public_user_state").select("*").eq("user_id", userId).maybeSingle()) as Promise<PublicState | null>,
+  ]);
+  return { editions, state };
+}
+export async function followCounts(userId: string) {
+  const client = await cloud();
+  const [followers, following] = await Promise.all([
+    client.from("follows").select("follower_id", { count: "exact", head: true }).eq("followee_id", userId),
+    client.from("follows").select("followee_id", { count: "exact", head: true }).eq("follower_id", userId),
+  ]);
+  return { followers: followers.count ?? 0, following: following.count ?? 0 };
+}
+export async function followingIds(userId: string): Promise<string[]> {
+  const client = await cloud();
+  const rows = await must(client.from("follows").select("followee_id").eq("follower_id", userId).limit(1000)) as { followee_id: string }[];
+  return rows.map((row) => row.followee_id);
+}
+export async function followerIds(userId: string): Promise<string[]> {
+  const client = await cloud();
+  const rows = await must(client.from("follows").select("follower_id").eq("followee_id", userId).limit(1000)) as { follower_id: string }[];
+  return rows.map((row) => row.follower_id);
+}
+export async function profilesByIds(ids: string[]): Promise<Profile[]> {
+  if (!ids.length) return [];
+  const client = await cloud();
+  return ((await must(client.from("profiles").select(PROFILE_COLUMNS).in("id", ids.slice(0, 1000)))) ?? []) as Profile[];
+}
+export async function follow(followeeId: string) {
+  const client = await cloud();
+  await must(client.from("follows").insert({ followee_id: followeeId }));
+}
+export async function unfollow(me: string, followeeId: string) {
+  const client = await cloud();
+  await must(client.from("follows").delete().eq("follower_id", me).eq("followee_id", followeeId));
+}
+// Latest additions by the people someone follows.
+export async function followFeed(me: string): Promise<FeedEntry[]> {
+  const ids = await followingIds(me);
+  if (!ids.length) return [];
+  const client = await cloud();
+  const [editions, profiles] = await Promise.all([
+    must(client.from("public_editions").select("*").in("user_id", ids).order("added_at", { ascending: false }).limit(30)) as Promise<PublicEdition[]>,
+    profilesByIds(ids),
+  ]);
+  const byId = new Map(profiles.map((profile) => [profile.id, profile]));
+  return editions.flatMap((edition) => (byId.get(edition.user_id) ? [{ edition, profile: byId.get(edition.user_id) as Profile }] : []));
+}
