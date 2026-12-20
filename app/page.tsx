@@ -48,6 +48,7 @@ import { CollectionValuePage } from "../components/collection-value-page";
 import { valueCollection } from "@/lib/collection-value";
 import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
+import { BOOKEND_DESIGNS, BookendArt, bookendSettingsFrom, DEFAULT_BOOKENDS, ENGRAVING_LIMIT, type BookendSettings } from "../components/bookends";
 import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
@@ -139,11 +140,12 @@ const SHELF_KEY = "disc-archive:shelf:v1";
 const SPENDING_KEY = "disc-archive:show-spending:v1";
 // New in 12.16: the shelf page's style.
 const SHELF_THEME_KEY = "disc-archive:shelf-theme:v1";
-const SHELF_THEMES = [["den", "The Den"], ["gallery", "Gallery"], ["noir", "Noir"], ["video", "Video Store"]] as const;
+const SHELF_THEMES = [["den", "The Den"], ["gallery", "Gallery"], ["noir", "Noir"], ["neon", "Neon Room"]] as const;
 type ShelfTheme = (typeof SHELF_THEMES)[number][0];
 const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(([id]) => id === value);
+const BOOKENDS_KEY = "disc-archive:bookends:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.16";
+const APP_VERSION = "12.17";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -644,7 +646,10 @@ export default function Home() {
       canSave.current = true;
       setShowSpending(localStorage.getItem(SPENDING_KEY) === "1");
       const storedTheme = localStorage.getItem(SHELF_THEME_KEY);
-      if (isShelfTheme(storedTheme)) setShelfTheme(storedTheme);
+      // Video Store (12.16) became Neon Room in 12.17.
+      if (storedTheme === "video") setShelfTheme("neon");
+      else if (isShelfTheme(storedTheme)) setShelfTheme(storedTheme);
+      try { setBookends(bookendSettingsFrom(JSON.parse(localStorage.getItem(BOOKENDS_KEY) || "null"))); } catch { /* Keep the default bookends. */ }
       const storedView = localStorage.getItem(VIEW_KEY);
       if (storedView === "list" || storedView === "grid") setView(storedView);
       const storedRatings: unknown = JSON.parse(localStorage.getItem(RATINGS_KEY) || "{}");
@@ -896,6 +901,14 @@ export default function Home() {
   function chooseShelfTheme(theme: ShelfTheme) {
     setShelfTheme(theme);
     try { localStorage.setItem(SHELF_THEME_KEY, theme); } catch { /* Optional preference. */ }
+  }
+  const [bookends, setBookends] = useState<BookendSettings>(DEFAULT_BOOKENDS);
+  function changeBookends(change: Partial<BookendSettings>) {
+    setBookends((current) => {
+      const next = bookendSettingsFrom({ ...current, ...change });
+      try { localStorage.setItem(BOOKENDS_KEY, JSON.stringify(next)); } catch { /* Optional preference. */ }
+      return next;
+    });
   }
   function toggleSpending() {
     setShowSpending((current) => {
@@ -1175,6 +1188,7 @@ export default function Home() {
             onMove={moveOnShelf}
             onBrowse={() => changeTab("library")}
             renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
+            bookends={bookends}
           />
           {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}
           <fieldset className="den-themes">
@@ -1183,6 +1197,24 @@ export default function Home() {
               {SHELF_THEMES.map(([id, label]) => <label key={id} className="den-theme-option"><input type="radio" name="shelf-theme" value={id} checked={shelfTheme === id} onChange={() => chooseShelfTheme(id)} /><span className={`den-theme-swatch ${id}`} aria-hidden="true" />{label}</label>)}
             </div>
           </fieldset>
+          <section className="den-bookends" aria-labelledby="den-bookends-title">
+            <h2 id="den-bookends-title">Bookends</h2>
+            {(["left", "right"] as const).map((side) => <fieldset key={side} className="den-bookend-side">
+              <legend>{side === "left" ? "Left" : "Right"}</legend>
+              <div className="den-bookend-options">
+                {BOOKEND_DESIGNS.map(([id, label]) => <label key={id} className="den-bookend-option" title={label}>
+                  <input type="radio" name={`bookend-${side}`} value={id} checked={bookends[side] === id} onChange={() => changeBookends({ [side]: id })} />
+                  <BookendArt design={id} side={side} />
+                  <span className="sr-only">{label}</span>
+                </label>)}
+              </div>
+            </fieldset>)}
+            <label className="den-engraving">
+              <span>Engraving</span>
+              <input type="text" value={bookends.name} maxLength={ENGRAVING_LIMIT} placeholder="The Collection" autoComplete="off" onChange={(event) => changeBookends({ name: event.target.value })} />
+              <small>Your name on the brass plate, up to {ENGRAVING_LIMIT} letters.</small>
+            </label>
+          </section>
           {shelfCandidates.length > 0 && shelfBooks.length < SHELF_LIMIT && <section className="den-wings" aria-labelledby="den-wings-title">
             <div className="den-wings-heading"><h2 id="den-wings-title">Waiting in the wings</h2><p>Films you own. Tap one to put it on the shelf.</p></div>
             <ul className="den-wings-row">

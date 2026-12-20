@@ -51,7 +51,7 @@ offline. Do this first, then the social features one at a time.
   private Spending section (hidden unless switched on, as since v12.15).
 - **Barcode scanning**: add an edition by scanning the case with the phone
   camera (needs a barcode-to-edition source; check terms).
-- **Shelf themes**: shipped in v12.16 (The Den, Gallery, Noir, Video Store). More can be added as CSS blocks keyed on `data-shelf-theme`.
+- **Shelf themes**: shipped in v12.16 (The Den, Gallery, Noir, Video Store); v12.17 made the Den regal, replaced Video Store with Neon Room and added custom bookends with an engraved nameplate. More themes and bookend designs can be added (original designs only, no licensed characters).
 
 ## TV shows
 

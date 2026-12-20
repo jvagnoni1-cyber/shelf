@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Film, Plus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { BookendArt, DEFAULT_BOOKENDS, type BookendSettings } from "./bookends";
 
 export const SHELF_LIMIT = 10;
 
@@ -108,8 +109,10 @@ export function DisplayShelf({
   onMove,
   onBrowse,
   renderCover,
+  bookends = DEFAULT_BOOKENDS,
 }: {
   books: ShelfBook[];
+  bookends?: BookendSettings;
   onOpenFilm: (key: string) => void;
   onRemove: (key: string) => void;
   onMove: (key: string, direction: -1 | 1) => void;
@@ -159,6 +162,7 @@ export function DisplayShelf({
       <div className={`shelf-unit${openBook ? " has-open" : ""}`} ref={unitRef} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
         <span className="shelf-lamp" aria-hidden="true" />
         <ol className="shelf-row" aria-label="Your shelf">
+          <li className="shelf-bookend left" aria-hidden="true"><BookendArt design={bookends.left} side="left" /></li>
           {books.map((book) => (
             <Spine
               key={book.key}
@@ -176,13 +180,14 @@ export function DisplayShelf({
               </button>
             </li>
           )}
+          <li className="shelf-bookend right" aria-hidden="true"><BookendArt design={bookends.right} side="right" /></li>
         </ol>
         {openBook && (
           <button key={openBook.key} ref={pulloutRef} type="button" className="shelf-pullout" style={{ left: pulloutLeft }} onClick={() => setOpenKey(null)} aria-label={`Put ${openBook.title} back`}>
             {renderCover(openBook)}
           </button>
         )}
-        <div className="shelf-plank" aria-hidden="true"><span className="shelf-nameplate">The Collection</span></div>
+        <div className="shelf-plank" aria-hidden="true"><span className="shelf-nameplate">{bookends.name.trim() || "The Collection"}</span></div>
       </div>
 
       {openBook ? (

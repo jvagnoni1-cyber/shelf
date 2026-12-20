@@ -1969,24 +1969,6 @@ body { overflow-x: clip; }
 [data-shelf-theme="noir"] .den-page .shelf-plank { background: linear-gradient(180deg, #3b3f46 0%, #16181c 12%, #0c0d10 60%, #050607 100%); box-shadow: inset 0 1px 0 rgba(220, 230, 245, .55), 0 16px 26px rgba(0, 0, 0, .8); }
 [data-shelf-theme="noir"] .shelf-nameplate { background: linear-gradient(180deg, #f1f4f8, #b6bec9 55%, #8d96a3); color: #15171b; text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
 
-/* Video Store: pegboard, blue metal shelving, neon and a yellow price strip. */
-[data-shelf-theme="video"] { --den-bg: #120a20; --den-header: rgba(18, 10, 32, .88); --den-nav: rgba(30, 16, 50, .82); --den-ink: #fff3fb; --den-ink-soft: #f0dcff; --den-muted: #b9a0d2; --den-panel: #1c1030; --den-on-accent: #1a0820; --den-glow: rgba(255, 62, 165, .18); --brass: #ff4fae; --den-serif: var(--display); }
-[data-shelf-theme="video"] .den-header h1 { font-weight: 900; text-transform: uppercase; letter-spacing: .02em; color: #fff; text-shadow: 0 0 6px #ff4fae, 0 0 22px rgba(255, 79, 174, .7); }
-[data-shelf-theme="video"] .den-page .shelf-unit {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(0, 0, 0, .55) 0 2px, transparent 2.5px) 0 0 / 16px 16px padding-box,
-    radial-gradient(60% 70% at 50% -8%, rgba(255, 79, 174, .22), rgba(255, 79, 174, 0) 72%) padding-box,
-    linear-gradient(180deg, #c9b48d 0%, #b39b72 100%) padding-box,
-    linear-gradient(90deg, #12297f, #2a4fd6 10%, #1d3cb0 50%, #2a4fd6 90%, #12297f) border-box;
-  box-shadow: inset 0 24px 36px rgba(0, 0, 0, .35), 0 40px 70px -34px rgba(0, 0, 0, .95), 0 0 0 1px rgba(255, 79, 174, .25); }
-[data-shelf-theme="video"] .shelf-lamp { height: 7px; border-radius: 4px; background: #ffd1ec; box-shadow: 0 0 6px #ff4fae, 0 0 18px #ff4fae, 0 0 34px rgba(255, 79, 174, .7); }
-[data-shelf-theme="video"] .shelf-lamp::after { background: linear-gradient(180deg, rgba(255, 79, 174, .22), rgba(255, 79, 174, 0)); }
-[data-shelf-theme="video"] .den-page .shelf-row::before, [data-shelf-theme="video"] .den-page .shelf-row::after { border-radius: 3px 3px 0 0; background: linear-gradient(90deg, #d9a400, #ffd23f 45%, #e6b31a); }
-[data-shelf-theme="video"] .den-page .shelf-plank { background: linear-gradient(180deg, #ffd23f 0 34%, #2a4fd6 34% 40%, #1d3cb0 40% 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 16px 26px rgba(0, 0, 0, .6); }
-[data-shelf-theme="video"] .shelf-nameplate { top: 30%; padding: 2px 8px; background: transparent; color: #1a0820; font-weight: 900; letter-spacing: .3em; text-shadow: none; box-shadow: none; }
-[data-shelf-theme="video"] .den-page .spine-title { font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
-[data-shelf-theme="video"] .den-ornament { filter: drop-shadow(0 0 4px #ff4fae); }
-
 /* Theme picker on the shelf page */
 .den-themes { display: grid; justify-items: center; gap: 10px; margin: 0; padding: 0; border: 0; }
 .den-themes legend { margin-bottom: 10px; padding: 0; color: var(--den-muted); font: 600 .68rem/1 var(--sans); letter-spacing: .2em; text-align: center; text-transform: uppercase; }
@@ -1996,9 +1978,115 @@ body { overflow-x: clip; }
 .den-theme-option:has(input:focus-visible) { outline: 2px solid var(--brass); outline-offset: 3px; }
 .den-theme-option input { position: absolute; opacity: 0; pointer-events: none; }
 .den-theme-swatch { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
-.den-theme-swatch.den { background: linear-gradient(135deg, #5b3c20 0 50%, #c9a24a 50%); }
+.den-theme-swatch.den { background: linear-gradient(135deg, #3d1416 0 50%, #d4af5a 50%); }
 .den-theme-swatch.gallery { background: linear-gradient(135deg, #f1efea 0 50%, #d9c09c 50%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
 .den-theme-swatch.noir { background: linear-gradient(135deg, #0b0c0e 0 50%, #c5cfdb 50%); }
-.den-theme-swatch.video { background: linear-gradient(135deg, #2a4fd6 0 50%, #ff4fae 50%); }
 [data-shelf-theme="gallery"] .den-page .shelf-add { background: rgba(255, 255, 255, .5); border-color: rgba(0, 0, 0, .3); color: #444; }
-[data-shelf-theme="video"] .den-page .shelf-add { background: rgba(18, 10, 32, .72); border-color: #ff4fae; color: #ffd1ec; }
+
+/* ==== Bookends, the regal Den and Neon Room (v12.17) ==== */
+
+/* Bookends are list items either side of the spines: an original cut-metal
+   design the owner picks per side, in the theme's finish. The spines share
+   what width is left. */
+.den-page .shelf-row { --gap: 4px; --be-w: clamp(18px, min(10cqw, calc((100cqw - var(--n) * 26px) / 2)), 78px); gap: var(--gap); }
+.den-page .shelf-row::before, .den-page .shelf-row::after { display: none; }
+.den-page .shelf-book, .den-page .shelf-book.open { --w: clamp(20px, calc((100cqw - 4px - (var(--n) + 1) * var(--gap) - 2 * var(--be-w)) / var(--n)), 54px); }
+.shelf-bookend { --be-hi: #fbe7a6; --be-mid: #d4af5a; --be-lo: #6e4f17; flex: 0 0 auto; align-self: flex-end; width: var(--be-w); line-height: 0; list-style: none; pointer-events: none; }
+.shelf-bookend svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 0 .5px rgba(0, 0, 0, .6)) drop-shadow(3px 4px 5px rgba(0, 0, 0, .5)); }
+.shelf-bookend.right svg { filter: drop-shadow(0 0 .5px rgba(0, 0, 0, .6)) drop-shadow(-3px 4px 5px rgba(0, 0, 0, .5)); }
+@media (max-width: 700px) { .den-page .shelf-row { --gap: 3px; --be-w: clamp(18px, min(13cqw, calc((100cqw - var(--n) * 24px) / 2)), 60px); } .den-page .shelf-book, .den-page .shelf-book.open { --w: clamp(18px, calc((100cqw - 4px - (var(--n) + 1) * var(--gap) - 2 * var(--be-w)) / var(--n)), 46px); } }
+[data-shelf-theme="gallery"] .shelf-bookend { --be-hi: #4a4a4a; --be-mid: #1c1c1c; --be-lo: #000; }
+[data-shelf-theme="gallery"] .shelf-bookend svg { filter: drop-shadow(2px 5px 6px rgba(0, 0, 0, .22)); }
+[data-shelf-theme="noir"] .shelf-bookend { --be-hi: #ffffff; --be-mid: #b8c0cb; --be-lo: #555c66; }
+[data-shelf-theme="neon"] .shelf-bookend { --be-hi: #ffffff; --be-mid: #ffd6f5; --be-lo: #ff7ad9; }
+[data-shelf-theme="neon"] .shelf-bookend svg { filter: drop-shadow(0 0 2px #ff2bd6) drop-shadow(0 0 8px rgba(255, 43, 214, .8)); }
+[data-shelf-theme="neon"] .shelf-bookend.right { --be-mid: #c9f6ff; --be-lo: #36d9ff; }
+[data-shelf-theme="neon"] .shelf-bookend.right svg { filter: drop-shadow(0 0 2px #00d4ff) drop-shadow(0 0 8px rgba(0, 212, 255, .8)); }
+
+/* Bookend picker */
+.den-bookends { display: grid; justify-items: center; gap: 12px; width: min(100%, 620px); justify-self: center; }
+.den-bookends h2 { margin: 0; color: var(--den-muted); font: 600 .68rem/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; }
+.den-bookend-side { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; border: 0; }
+.den-bookend-side legend { margin-bottom: 8px; padding: 0; color: var(--den-ink-soft); font: 600 .78rem/1 var(--sans); }
+.den-bookend-options { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.den-bookend-option { --be-hi: #fbe7a6; --be-mid: #d4af5a; --be-lo: #6e4f17; position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; padding: 7px; border: 1px solid color-mix(in srgb, var(--den-ink) 18%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--den-ink) 4%, transparent); cursor: pointer; }
+.den-bookend-option svg { width: 100%; height: 100%; }
+.den-bookend-option:has(input:checked) { border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); background: color-mix(in srgb, var(--brass) 12%, transparent); }
+.den-bookend-option:has(input:focus-visible) { outline: 2px solid var(--brass); outline-offset: 3px; }
+.den-bookend-option input { position: absolute; opacity: 0; pointer-events: none; }
+[data-shelf-theme="gallery"] .den-bookend-option { --be-hi: #4a4a4a; --be-mid: #1c1c1c; --be-lo: #000; }
+[data-shelf-theme="noir"] .den-bookend-option { --be-hi: #ffffff; --be-mid: #b8c0cb; --be-lo: #555c66; }
+[data-shelf-theme="neon"] .den-bookend-option { --be-hi: #ffffff; --be-mid: #ffd6f5; --be-lo: #ff7ad9; }
+.den-engraving { display: grid; gap: 6px; width: min(100%, 320px); color: var(--den-ink-soft); font: 600 .78rem/1 var(--sans); }
+.den-engraving input { min-height: 44px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--den-ink) 25%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--den-ink) 6%, transparent); color: var(--den-ink); font: 600 .95rem/1 var(--den-serif); letter-spacing: .08em; }
+.den-engraving input::placeholder { color: var(--den-muted); }
+.den-engraving input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.den-engraving small { color: var(--den-muted); font-weight: 500; font-size: .74rem; line-height: 1.4; }
+@media (max-width: 520px) { .den-bookend-options { grid-template-columns: repeat(4, minmax(0, 1fr)); } .den-bookend-option { aspect-ratio: 1; } }
+
+/* The Den, made regal: oxblood damask behind the films, a carved mahogany
+   case with gold inlay and a crown moulding, a gold-edged shelf and an
+   engraved nameplate. Scoped to the default theme only. */
+.site-frame[data-shelf-theme="den"] { --den-bg: #170b08; --den-header: rgba(23, 11, 8, .86); --den-nav: rgba(40, 18, 13, .82); --den-panel: #2a0f10; --den-glow: rgba(255, 190, 110, .2); --brass: #d4af5a; }
+[data-shelf-theme="den"] .den-page .shelf-unit { --frame: 14px; margin-top: 18px;
+  background:
+    radial-gradient(56% 68% at 50% -6%, rgba(255, 206, 140, .32), rgba(255, 206, 140, 0) 72%) padding-box,
+    radial-gradient(circle at 50% 50%, rgba(212, 175, 90, .07) 0 3px, transparent 3.5px) 0 0 / 34px 34px padding-box,
+    conic-gradient(from 45deg at 50% 50%, rgba(0, 0, 0, .14) 0 25%, rgba(255, 255, 255, .02) 0 50%, rgba(0, 0, 0, .14) 0 75%, rgba(255, 255, 255, .02) 0) 0 0 / 34px 34px padding-box,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, .12) 0 1px, transparent 1px 3px) padding-box,
+    linear-gradient(180deg, #3d1416 0%, #2a0d0f 100%) padding-box,
+    linear-gradient(90deg, #2a140b, #6b3a22 7%, #c9a24a 7.4%, #6b3a22 7.8%, #4e2814 50%, #6b3a22 92.2%, #c9a24a 92.6%, #6b3a22 93%, #2a140b) border-box;
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 90, .55), inset 0 28px 44px rgba(0, 0, 0, .6), inset 0 -12px 30px rgba(0, 0, 0, .4), 0 44px 80px -34px rgba(0, 0, 0, .95), 0 0 0 1px rgba(212, 175, 90, .35); }
+/* Crown moulding: stepped mahogany with a gold bead, wider than the case. */
+[data-shelf-theme="den"] .den-page .shelf-unit::before { content: ""; position: absolute; z-index: 1; left: calc(-1 * var(--frame) - 10px); right: calc(-1 * var(--frame) - 10px); top: calc(-1 * var(--frame) - 20px); height: 26px; border-radius: 3px 3px 0 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 0 17px, #e9c877 17px 19px, #8a6420 19px 20px, transparent 20px) 0 0 / 100% 100%,
+    linear-gradient(180deg, #8a5634 0%, #5a311a 30%, #6e3e22 46%, #3e1f0f 62%, #57301a 100%);
+  box-shadow: 0 6px 10px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 220, 170, .3); }
+[data-shelf-theme="den"] .shelf-lamp { top: 4px; height: 8px; background: linear-gradient(180deg, #8a6b2d, #f5d78a 45%, #9a7631); }
+[data-shelf-theme="den"] .den-page .shelf-plank { height: 32px; background:
+    linear-gradient(180deg, #f1d488 0 2px, #9a7228 2px 3px, transparent 3px) 0 0 / 100% 100%,
+    linear-gradient(180deg, transparent calc(100% - 5px), #c9a24a calc(100% - 5px) calc(100% - 4px), transparent calc(100% - 4px)),
+    linear-gradient(180deg, #8a4e2c 0%, #6a3a1f 30%, #4a2512 70%, #2e160a 100%); }
+[data-shelf-theme="den"] .shelf-nameplate { padding: 4px 16px; border-radius: 3px; background: linear-gradient(180deg, #fbe7a6, #d4af5a 50%, #9c7a2e); color: #3a210c; font: italic 600 .68rem/1 var(--den-serif); letter-spacing: .16em; text-transform: none; box-shadow: 0 1px 3px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(110, 75, 20, .6), inset 0 0 0 3px rgba(255, 240, 200, .25); }
+[data-shelf-theme="den"] .den-header h1 { letter-spacing: .01em; text-shadow: 0 2px 18px rgba(212, 175, 90, .25); }
+[data-shelf-theme="den"] .den-ornament { width: 180px; background:
+  linear-gradient(var(--brass), var(--brass)) left center / 74px 1px no-repeat,
+  linear-gradient(var(--brass), var(--brass)) right center / 74px 1px no-repeat; }
+[data-shelf-theme="den"] .den-ornament::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; border: 1px solid var(--brass); transform: translate(-50%, -50%) rotate(45deg); }
+@media (max-width: 700px) {
+  [data-shelf-theme="den"] .den-page .shelf-unit { --frame: 9px; }
+  [data-shelf-theme="den"] .den-page .shelf-unit::before { left: calc(-1 * var(--frame) - 5px); right: calc(-1 * var(--frame) - 5px); top: calc(-1 * var(--frame) - 16px); height: 20px;
+    background: linear-gradient(180deg, transparent 0 13px, #e9c877 13px 15px, #8a6420 15px 16px, transparent 16px), linear-gradient(180deg, #8a5634 0%, #5a311a 30%, #6e3e22 46%, #3e1f0f 62%, #57301a 100%); }
+  [data-shelf-theme="den"] .den-page .shelf-plank { height: 26px; }
+}
+
+/* Neon Room: a dark wall and a case ringed by RGB LED light bands, like a
+   gaming room or a TV backlight. */
+[data-shelf-theme="neon"] { --den-bg: #07060d; --den-header: rgba(7, 6, 13, .86); --den-nav: rgba(18, 14, 32, .82); --den-ink: #f6f2ff; --den-ink-soft: #ddd3ff; --den-muted: #a198c4; --den-panel: #0f0d18; --den-on-accent: #0a0612; --den-glow: rgba(123, 92, 255, .16); --brass: #ff5fe0; --den-serif: var(--display); }
+[data-shelf-theme="neon"] .den-header h1 { font-weight: 800; letter-spacing: -.01em; background: linear-gradient(90deg, #ff2bd6, #9b7bff 50%, #00d4ff); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 12px rgba(155, 123, 255, .45)); }
+[data-shelf-theme="neon"] .den-page .shelf-unit { --frame: 4px; --led: linear-gradient(var(--led-angle, 90deg), #ff2bd6, #7b5cff 25%, #00d4ff 50%, #7b5cff 75%, #ff2bd6);
+  background:
+    radial-gradient(70% 60% at 50% 0%, rgba(123, 92, 255, .14), rgba(123, 92, 255, 0) 70%) padding-box,
+    radial-gradient(60% 50% at 50% 100%, rgba(255, 43, 214, .1), rgba(255, 43, 214, 0) 70%) padding-box,
+    linear-gradient(180deg, #121020 0%, #0b0a14 100%) padding-box,
+    var(--led) border-box;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 300% 100%;
+  border-radius: 10px; border-bottom-width: var(--frame);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 255, 255, .06);
+  animation: neon-flow 9s linear infinite; }
+/* The LED glow spilling onto the wall behind the case. */
+[data-shelf-theme="neon"] .den-page .shelf-unit::after { content: ""; position: absolute; z-index: -1; inset: -10px; border-radius: 18px; background: var(--led); background-size: 300% 100%; filter: blur(26px); opacity: .55; pointer-events: none; animation: neon-flow 9s linear infinite; }
+@keyframes neon-flow { from { background-position: 0 0, 0 0, 0 0, 0% 0; } to { background-position: 0 0, 0 0, 0 0, 300% 0; } }
+[data-shelf-theme="neon"] .den-page .shelf-unit::after { animation-name: neon-glow; }
+@keyframes neon-glow { from { background-position: 0% 0; } to { background-position: 300% 0; } }
+[data-shelf-theme="neon"] .shelf-lamp { top: 10px; width: min(56%, 380px); height: 3px; border-radius: 2px; background: linear-gradient(90deg, #ff2bd6, #00d4ff); box-shadow: 0 0 6px #b99cff, 0 0 18px rgba(123, 92, 255, .9); }
+[data-shelf-theme="neon"] .shelf-lamp::after { top: 3px; background: linear-gradient(180deg, rgba(155, 123, 255, .18), rgba(155, 123, 255, 0)); }
+[data-shelf-theme="neon"] .den-page .shelf-plank { height: 24px; margin-bottom: 0; background: linear-gradient(180deg, #24203a 0%, #15121f 40%, #0b0912 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 0 #00d4ff, 0 4px 18px rgba(0, 212, 255, .7), 0 10px 40px rgba(255, 43, 214, .35); }
+[data-shelf-theme="neon"] .shelf-nameplate { padding: 2px 6px; background: transparent; color: #fff; font: 700 .58rem/1 var(--sans); letter-spacing: .32em; text-shadow: 0 0 4px #ff2bd6, 0 0 10px #ff2bd6; box-shadow: none; }
+[data-shelf-theme="neon"] .den-page .shelf-add { background: rgba(15, 13, 24, .72); border-color: #9b7bff; color: #e5dcff; }
+[data-shelf-theme="neon"] .den-ornament { filter: drop-shadow(0 0 4px #ff5fe0); }
+[data-shelf-theme="neon"] .shelf-pullout { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 26px 40px rgba(0, 0, 0, .7), 0 0 50px rgba(123, 92, 255, .35); }
+[data-shelf-theme="neon"] .den-stats li { border-color: rgba(155, 123, 255, .45); }
+.den-theme-swatch.neon { background: conic-gradient(#ff2bd6, #7b5cff, #00d4ff, #7b5cff, #ff2bd6); box-shadow: inset 0 0 0 5px #0f0d18, 0 0 8px rgba(155, 123, 255, .7); }
+@media (prefers-reduced-motion: reduce) { [data-shelf-theme="neon"] .den-page .shelf-unit, [data-shelf-theme="neon"] .den-page .shelf-unit::after { animation: none; } }
