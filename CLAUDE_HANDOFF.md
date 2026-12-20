@@ -275,3 +275,13 @@ Do not replace posters with person/director images. Future poster matching shoul
 ## v12.24 — new Home copy
 
 - Hero: "Some films are / worth owning." with "Streaming comes and goes. Your collection stays. Catalogue your films, showcase your favourites and find your next addition." Brand subtitle: "LONG LIVE PHYSICAL MEDIA." (v12.25 shows it on phones too, smaller, with a shadow over the Home wall).
+
+## v12.26 — News & sales
+
+- New page `#/news` (`components/news.tsx`) and a "News & sales" section on Home (`NewsTeaser`, after the hero). Filters: All, For you, Sales, Label announcements, 4K & anniversaries, New editions, Out this week, Pre-orders. Every card links out (new tab, `noopener`); no outside images are shown.
+- Worker route `/api/news` (`worker/news.ts`), edge-cached 30 min, ~19 subrequests per refresh:
+  - Headlines: blu-ray.com `rss/newsfeed.xml` (covers Criterion, Arrow, Imprint, 88 Films, Kino… announcements), blu-ray.com `rss/newreleasesfeed.xml` (out this week, merged per film), Eureka `/feed/`. Classified into announcement / release / offer / news with label and tags (4K, Anniversary, Restoration, Limited, Box set); sales charts and giveaways dropped.
+  - Sales and pre-orders: Shopify `collections.json` / `products.json` of Vinegar Syndrome (USD) and Via Vision & Imprint (AUD). A sale collection counts only if its median markdown is ≥20% and 15 points above the store's usual discount (Via Vision lists most titles under RRP all year, so old "Black Friday" collections are ignored).
+  - Not available: criterion.com and Kino Lorber block automated requests; Arrow and Umbrella have no feed or public product list. Criterion and Arrow news comes through blu-ray.com.
+- Client: `lib/news.ts` (`useNews`, fetched only on Home and News; last copy in new key `disc-archive:news:v1` for offline; the service worker also keeps `/api/news` network-first), `lib/news-match.ts` (pure: matches headlines and products to owned/wanted films by normalised title and year; "For you" also includes labels the person collects).
+- Tests: `tests/news.test.mjs`. Local check: workerd here cannot resolve DNS, so `gatherNews` was run under Node against the live sources (scratchpad `run-news.mjs`) and the UI tested with that payload via `page.route` (`news-ui.cjs`).

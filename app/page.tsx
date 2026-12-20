@@ -57,6 +57,8 @@ import { LibraryStacks, type StackBook } from "../components/library-stacks";
 import { AccountPanel, initialsOf } from "../components/account-panel";
 import { DEFAULT_SPINE_DESIGN, isSpineDesign, type SpineDesign, type SpineFilm } from "../components/movie-spine";
 import { ShelfAppearance } from "../components/shelf-appearance";
+import { NewsPage, NewsTeaser } from "../components/news";
+import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
 import { useCloudAccount } from "../lib/use-cloud-account";
 import type { StateRow } from "../lib/cloud-sync";
@@ -64,12 +66,13 @@ import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
   if (/^#\/profile\/?$/.test(hash)) return { kind: "profile" };
   if (/^#\/people\/?$/.test(hash)) return { kind: "people" };
+  if (/^#\/news\/?$/.test(hash)) return { kind: "news" };
   const user = hash.match(/^#\/(?:u\/|@)([A-Za-z0-9_]{3,20})\/?$/);
   if (user) return { kind: "user", username: user[1].toLowerCase() };
   if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
@@ -178,7 +181,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.25";
+const APP_VERSION = "12.26";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -639,6 +642,10 @@ export default function Home() {
     window.location.hash = `/@${username}`;
     window.scrollTo({ top: 0 });
   }
+  function openNews() {
+    window.location.hash = "/news";
+    window.scrollTo({ top: 0 });
+  }
   function openShelf() {
     window.location.hash = "/shelf";
     window.scrollTo({ top: 0 });
@@ -1051,6 +1058,20 @@ export default function Home() {
         coverSrc: resolveArtwork(posterChoices, film.title, film.year || undefined, film.artworkUrl) };
     })];
   }, [route.kind, ownedItems, ownedOrder, posterChoices, libraryArtworkByFilm]);
+  // News & sales: fetched only for the News page and Home.
+  const news = useNews(route.kind === "news" || (route.kind === "tab" && tab === "home"));
+  const newsIndex = useMemo<FilmIndex>(() => {
+    const index: FilmIndex = new Map();
+    for (const item of items) {
+      const title = normaliseTitle(item.title);
+      const entry = index.get(title) ?? { years: new Set<number>(), status: item.status === "owned" ? "owned" as const : "wanted" as const };
+      if (item.year) entry.years.add(item.year);
+      if (item.status === "owned") entry.status = "owned";
+      index.set(title, entry);
+    }
+    return index;
+  }, [items]);
+  const newsLabels = useMemo(() => new Set(ownedItems.map((item) => (item.label || "").trim().toLowerCase()).filter(Boolean)), [ownedItems]);
   const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All");
 
   function clearFilters() {
@@ -1511,6 +1532,7 @@ export default function Home() {
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
         </div>}
+        {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
         {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
         {route.kind === "user" && (me ? <PublicProfilePage key={route.username} username={route.username} me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} /> : <section className="people-page"><h1>@{route.username}</h1><p className="people-empty">Sign in to see their shelf.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
         {route.kind === "tab" && <>
@@ -1533,6 +1555,8 @@ export default function Home() {
                 </div>
               </div>
             </section>
+
+            <NewsTeaser news={news.data} index={newsIndex} onOpen={openNews} />
 
             {me && <FollowFeed me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenUser={openUser} onFindPeople={openPeople} />}
 

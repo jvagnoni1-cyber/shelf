@@ -52,6 +52,7 @@ offline. Do this first, then the social features one at a time.
 - **Barcode scanning**: add an edition by scanning the case with the phone
   camera (needs a barcode-to-edition source; check terms).
 - **Shelf themes**: shipped in v12.16 (The Den, Gallery, Noir, Video Store); v12.17 made the Den regal, replaced Video Store with Neon Room and added custom bookends with an engraved nameplate. More themes and bookend designs can be added (original designs only, no licensed characters).
+- **News & sales**: shipped in v12.26 (blu-ray.com, Eureka, Vinegar Syndrome and Via Vision stores). Later: alerts for wantlist titles on sale, more stores (Umbrella, Arrow) if they publish feeds.
 - **Spine designs**: shipped in v12.22 (Cinematic, Filmstrip, Original, Archive). Later: per-edition spine photos, more designs.
 
 ## TV shows

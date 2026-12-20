@@ -1,5 +1,5 @@
 // App caches are disposable. Collection data lives in localStorage and is never cleared here.
-const CACHE_NAME = "shelf-app-v12.25";
+const CACHE_NAME = "shelf-app-v12.26";
 const LOGO_CACHE = "shelf-logos-v1";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", (event) => {
@@ -26,6 +26,17 @@ self.addEventListener("fetch", (event) => {
       if (response.ok) event.waitUntil(cache.put(request, response.clone()));
       return response;
     }));
+    return;
+  }
+  // News: the latest when online, the last copy offline.
+  if (url.pathname === "/api/news") {
+    event.respondWith(fetch(request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/api/news", copy)));
+      }
+      return response;
+    }).catch(async () => (await caches.match("/api/news")) || Response.error()));
     return;
   }
   // Never cache API, authentication, or React server-component responses.
