@@ -14,7 +14,9 @@ offline. Do this first, then the social features one at a time.
 
 ## Order suggested
 
-1. **Collection value** (works without accounts at first)
+1. **Collection value**: first version shipped in v12.13 (owner's own
+   "Worth now" per edition, estimates from price paid and format averages,
+   `#/value` page). Still to do: market prices.
    - Show "You paid" (sum of prices) beside an "Estimated value".
    - Value needs market prices per *edition*, not per film. Sources to look
      into: eBay sold listings (eBay's API), or prices users enter when they

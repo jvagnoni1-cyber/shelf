@@ -14,6 +14,8 @@ export type DiscItem = {
   edition: string;
   region: string;
   price?: number;
+  // What the owner says the edition is worth now (AUD). Optional.
+  value?: number;
   date: string;
   notes: string;
   artworkUrl: string;

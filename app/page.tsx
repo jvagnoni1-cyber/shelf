@@ -44,6 +44,8 @@ import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
 import { Accession, DetailBack } from "../components/detail-shared";
+import { CollectionValuePage } from "../components/collection-value-page";
+import { valueCollection } from "@/lib/collection-value";
 import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
 import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, type ShelfBook } from "../components/display-shelf";
@@ -51,11 +53,12 @@ import { moviePosterDbSearchUrl } from "../lib/poster-search";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list";
-type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "settings" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
   if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
+  if (/^#\/value\/?$/.test(hash)) return { kind: "value" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
   if (!match) return { kind: "tab" };
   let value: string;
@@ -81,6 +84,7 @@ type DraftItem = {
   edition: string;
   region: string;
   price: string;
+  value: string;
   date: string;
   notes: string;
   artworkUrl: string;
@@ -130,7 +134,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.12";
+const APP_VERSION = "12.13";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -154,6 +158,7 @@ function blankDraft(status: ShelfStatus = "owned"): DraftItem {
     edition: "",
     region: "B",
     price: "",
+    value: "",
     date: "",
     notes: "",
     artworkUrl: "",
@@ -185,6 +190,7 @@ function itemFromUnknown(value: unknown): DiscItem | null {
 
   const numericYear = Number(raw.year);
   const numericPrice = Number(raw.price);
+  const numericValue = Number(raw.value);
 
   return {
     id: typeof raw.id === "string" ? raw.id : crypto.randomUUID(),
@@ -198,6 +204,7 @@ function itemFromUnknown(value: unknown): DiscItem | null {
     edition: typeof raw.edition === "string" ? raw.edition : "",
     region: typeof raw.region === "string" ? raw.region : "",
     price: Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : undefined,
+    value: raw.value !== undefined && raw.value !== null && raw.value !== "" && Number.isFinite(numericValue) && numericValue > 0 ? numericValue : undefined,
     date: typeof raw.date === "string" ? raw.date : "",
     notes: typeof raw.notes === "string" ? raw.notes : "",
     label: typeof raw.label === "string" ? raw.label : "",
@@ -439,7 +446,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
         {item?.edition && <p className="edition-line">{item.edition}</p>}
         {item && (item.label || item.country || item.pressingYear || item.discCount) && <p className="edition-line">{[item.label, item.country, item.pressingYear, item.discCount && `${item.discCount} disc${item.discCount === "1" ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
         {item?.notes && <p className="notes-line">{item.notes}</p>}
-        {view === "list" && item?.price !== undefined && <p className="price-line">Paid {money.format(item.price)}</p>}
+        {view === "list" && item && (item.price !== undefined || item.value !== undefined) && <p className="price-line">{[item.price !== undefined && `Paid ${money.format(item.price)}`, item.value !== undefined && `Worth ${money.format(item.value)}`].filter(Boolean).join(" · ")}</p>}
       </div>
     </article>
   );
@@ -573,6 +580,10 @@ export default function Home() {
     window.location.hash = "/shelf";
     window.scrollTo({ top: 0 });
   }
+  function openValue() {
+    window.location.hash = "/value";
+    window.scrollTo({ top: 0 });
+  }
   function openSettings() {
     window.location.hash = "/settings";
     window.scrollTo({ top: 0 });
@@ -589,7 +600,7 @@ export default function Home() {
   // Film and person pages belong to the library, so its tab stays lit there;
   // the shelf page belongs to Home.
   // No tab is lit on the settings page, so any tab leads back out of it.
-  const navTab: ShelfTab | "" = route.kind === "settings" ? "" : route.kind === "tab" ? tab : route.kind === "shelf" ? "home" : "library";
+  const navTab: ShelfTab | "" = route.kind === "settings" ? "" : route.kind === "tab" ? tab : route.kind === "shelf" ? "home" : route.kind === "value" ? "owned" : "library";
   const onHome = route.kind === "tab" && tab === "home";
 
   // Register the service worker and listen for installability on first load.
@@ -749,6 +760,7 @@ export default function Home() {
         if (sort === "year-new") return (bItem.year || 0) - (aItem.year || 0);
         if (sort === "year-old") return (aItem.year || 0) - (bItem.year || 0);
         if (sort === "price") return (bItem.price || 0) - (aItem.price || 0);
+        if (sort === "value") return (bItem.value || bItem.price || 0) - (aItem.value || aItem.price || 0);
         return (bItem.addedAt || 0) - (aItem.addedAt || 0);
       });
     }
@@ -859,6 +871,7 @@ export default function Home() {
   }, [shelfFilms, ownedItems, libraryArtworkByFilm]);
   const ratedValues = Object.values(ratings);
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
+  const collectionValue = useMemo(() => valueCollection(items), [items]);
   // Average price paid, over owned editions that have a price recorded.
   const pricedItems = ownedItems.filter((item) => typeof item.price === "number" && item.price > 0);
   const averagePaid = pricedItems.length ? pricedItems.reduce((sum, item) => sum + (item.price ?? 0), 0) / pricedItems.length : 0;
@@ -943,6 +956,7 @@ export default function Home() {
       edition: item.edition,
       region: item.region,
       price: item.price !== undefined ? String(item.price) : "",
+      value: item.value !== undefined ? String(item.value) : "",
       date: item.date,
       notes: item.notes,
       label: item.label,
@@ -963,6 +977,7 @@ export default function Home() {
     const existing = editingId ? items.find((item) => item.id === editingId) : undefined;
     const yearValue = Number(draft.year);
     const priceValue = Number(draft.price);
+    const worthValue = Number(draft.value);
     const item: DiscItem = {
       id: existing?.id || crypto.randomUUID(),
       status: draft.status,
@@ -975,6 +990,7 @@ export default function Home() {
       edition: draft.edition.trim(),
       region: draft.region,
       price: draft.status === "owned" && draft.price !== "" && Number.isFinite(priceValue) ? priceValue : undefined,
+      value: draft.status === "owned" && draft.value !== "" && Number.isFinite(worthValue) && worthValue > 0 ? worthValue : undefined,
       date: draft.status === "owned" ? draft.date : "",
       notes: draft.notes.trim(),
       label: draft.label.trim(),
@@ -1001,7 +1017,7 @@ export default function Home() {
     const rows = [...(status === "wanted" ? wantedItems : ownedItems)].sort((a, b) => a.addedAt - b.addedAt);
     if (!rows.length) return;
 
-    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", "My rating", "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
+    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", "My rating", "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
     const values = rows.map((item, index) => [
       index + 1,
       item.title,
@@ -1019,6 +1035,7 @@ export default function Home() {
       item.discCount,
       item.extras,
       item.price,
+      ...(status === "owned" ? [item.value] : []),
       item.date,
       item.notes,
       isUploadedImage(item.artworkUrl) ? "Uploaded image" : "",
@@ -1081,7 +1098,7 @@ export default function Home() {
   const sortOptions = tab === "library"
     ? [["az", "Title A–Z"], ["year-new", "Year: newest"], ["year-old", "Year: oldest"]]
     : tab === "owned"
-      ? [["added", "Recently added"], ["az", "Title A–Z"], ["price", "Price: high to low"]]
+      ? [["added", "Recently added"], ["az", "Title A–Z"], ["price", "Price paid: high to low"], ["value", "Worth: high to low"]]
       : [["added", "Recently added"], ["az", "Title A–Z"]];
 
   return (
@@ -1089,9 +1106,9 @@ export default function Home() {
     <div className={`site-frame${onHome ? " is-home" : ""}${route.kind === "shelf" ? " is-den" : ""}`} id="catalogue">
       <header className="site-header">
         <div className="header-main">
-          <button type="button" className="brand-lockup" onClick={() => changeTab("home")} aria-label="Open Shelf home">
+          <button type="button" className="brand-lockup" onClick={() => changeTab("home")}>
             <span className="brand-disc"><Disc3 aria-hidden="true" /></span>
-            <div><span className="brand-name">shelf</span><span className="brand-subtitle">YOUR FILMS. YOUR EDITIONS.</span></div>
+            <div><span className="brand-name">shelf</span><span className="sr-only"> home</span><span className="brand-subtitle" aria-hidden="true">YOUR FILMS. YOUR EDITIONS.</span></div>
           </button>
           <div className="header-actions">
             <Button type="button" variant="ghost" className="settings-button" onClick={() => (route.kind === "settings" ? leaveRoute() : openSettings())} aria-current={route.kind === "settings" ? "page" : undefined} aria-label="Settings"><Settings /> <span>Settings</span></Button>
@@ -1100,15 +1117,15 @@ export default function Home() {
         </div>
         <Tabs value={navTab} onValueChange={changeTab} className="catalogue-tabs">
           <TabsList variant="line" className="catalogue-tabs-list">
-            <TabsTrigger value="home"><HomeIcon /> Home</TabsTrigger>
-            <TabsTrigger value="owned">Collection <span className="tab-count">{ownedItems.length}</span></TabsTrigger>
-            <TabsTrigger value="wanted">Wantlist <span className="tab-count">{wantedItems.length}</span></TabsTrigger>
-            <TabsTrigger value="library" onClick={() => { if (route.kind !== "tab") changeTab("library"); }}>Film Library <span className="tab-count">{FILM_LIBRARY.length}</span></TabsTrigger>
+            <TabsTrigger aria-controls={undefined} value="home"><HomeIcon /> Home</TabsTrigger>
+            <TabsTrigger aria-controls={undefined} value="owned">Collection <span className="tab-count">{ownedItems.length}</span></TabsTrigger>
+            <TabsTrigger aria-controls={undefined} value="wanted">Wantlist <span className="tab-count">{wantedItems.length}</span></TabsTrigger>
+            <TabsTrigger aria-controls={undefined} value="library" onClick={() => { if (route.kind !== "tab") changeTab("library"); }}>Film Library <span className="tab-count">{FILM_LIBRARY.length}</span></TabsTrigger>
           </TabsList>
         </Tabs>
       </header>
 
-      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : "catalogue-shell"}>
+      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : route.kind === "value" ? "catalogue-shell value-shell" : "catalogue-shell"}>
         {route.kind === "shelf" && <section className="den-page" aria-labelledby="den-title">
           <button type="button" className="den-back" onClick={leaveRoute}><ChevronLeft aria-hidden="true" /> Home</button>
           <header className="den-header">
@@ -1162,6 +1179,12 @@ export default function Home() {
           onOpenFilm={openFilm}
           renderPoster={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
         />}
+        {route.kind === "value" && <CollectionValuePage
+          value={collectionValue}
+          onBack={leaveRoute}
+          onEdit={openItemEditor}
+          renderCover={(item) => <CoverImage title={item.title} year={item.year} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(filmKey(item.title, item.year))} cover={item.cover} />}
+        />}
         {route.kind === "settings" && <section className="settings-page" aria-labelledby="settings-title">
           <DetailBack onBack={leaveRoute} />
           <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
@@ -1214,6 +1237,17 @@ export default function Home() {
                 <ArrowRight className="shelf-teaser-arrow" aria-hidden="true" />
               </button>
             </section>
+
+            {ownedItems.length > 0 && <section className="home-section">
+              <button type="button" className="value-teaser" onClick={openValue}>
+                <span className="value-teaser-text">
+                  <span className="value-teaser-kicker">Collection value</span>
+                  <span className="value-teaser-total">{collectionValue.totalWorth ? wholeMoney.format(collectionValue.totalWorth) : "Add prices"}</span>
+                  <span className="value-teaser-meta">{collectionValue.totalPaid ? `You paid ${wholeMoney.format(collectionValue.totalPaid)} · avg ${wholeMoney.format(collectionValue.averagePaid)} an edition` : "Add what you paid to see your collection's worth"}</span>
+                </span>
+                <ArrowRight aria-hidden="true" />
+              </button>
+            </section>}
 
             <section className="home-section recent-section">
               <div className="home-section-heading"><div><p className="eyebrow">In your collection</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
@@ -1335,7 +1369,7 @@ export default function Home() {
               </div>
             </div>
 
-            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div></div></div>}
+            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div><div className="form-field"><Label htmlFor="worth">Worth now (AUD)</Label><Input id="worth" type="number" min="0" step="0.01" inputMode="decimal" value={draft.value} onChange={(event) => setDraft((current) => ({ ...current, value: event.target.value }))} placeholder="Optional" aria-describedby="worth-hint" /><p id="worth-hint" className="field-hint">What it would sell for today. Used for your collection value.</p></div></div></div>}
 
             <div className="form-section">
               <span className="form-section-label">Notes &amp; artwork</span>

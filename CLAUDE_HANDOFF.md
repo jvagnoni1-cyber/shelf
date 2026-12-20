@@ -187,3 +187,11 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Settings is its own page (`#/settings`, route kind `settings`): App (install, update, version), Backup & restore, Export. The old panel above every page and `dataToolsOpen` are gone. No tab is lit there, so any tab leaves it.
 - A film taken off the shelf shows a larger cover (200–240px wide, up to 220px on phones); the cabinet no longer clips it.
 - `ROADMAP.md` holds the owner's later ideas (TV, collection value, social, news, marketplace) with suggested order.
+
+## v12.13 — collection value
+
+- `DiscItem.value` (optional, AUD): "Worth now", set in the editor's Purchase section for owned editions. Stored in the same items key; backups carry it (still version 2; older versions ignore it). CSV collection export adds a "Worth now (AUD)" column.
+- `lib/collection-value.ts` → `valueCollection(items)`: each owned edition's worth is its value, else price paid, else the average of the owner's other editions in that format, else the collection average, else 0. Gain/loss counts only editions with both a price and a value. Tested in `tests/collection-value.test.mjs`.
+- `#/value` page (`components/collection-value-page.tsx`): total, gain/loss, paid and averages, how much is estimated, by format, most valuable (tap to edit). Home has a "Collection value" card; Collection can sort by worth.
+- Market prices are not connected yet: a source (e.g. eBay's API) needs a developer account and its terms checked. It would slot in as a step between "your value" and "price paid".
+- Accessibility at desktop width: header tabs no longer point at missing panels (`aria-controls` cleared); the logo button's spoken name starts with its visible text. axe is clean at 390px and 1280px.
