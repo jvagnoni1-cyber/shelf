@@ -38,6 +38,9 @@ export function useCloudAccount({ hydrated, items, setItems, state, applyState, 
   const [status, setStatus] = useState<SyncStatus>("off");
   const [message, setMessage] = useState("");
   const [lastSynced, setLastSynced] = useState(0);
+  // Opened from a password-reset email: ask for the new password.
+  const [recovering, setRecovering] = useState(false);
+  const [linkMessage, setLinkMessage] = useState("");
   const itemsRef = useRef(items);
   const stateRef = useRef(state);
   const worthRef = useRef(worth);
@@ -54,6 +57,14 @@ export function useCloudAccount({ hydrated, items, setItems, state, applyState, 
     let live = true;
     void cloudApi.currentUser().then((current) => { if (live) setUser(current); }).catch(() => undefined);
     void cloudApi.onAuthChange((next) => { if (live) setUser(next); }).then((unsubscribe) => { stop = unsubscribe; });
+    void cloudApi.takeAuthFromUrl().then((taken) => {
+      if (!live || !taken) return;
+      if (taken.kind === "error") setLinkMessage(taken.message);
+      else {
+        if (taken.kind === "recovery") setRecovering(true);
+        void cloudApi.currentUser().then((current) => { if (live) setUser(current); });
+      }
+    }).catch((problem) => { if (live) setLinkMessage(cloudApi.friendlyError(problem)); });
     return () => { live = false; stop?.(); };
   }, [configured]);
 
@@ -155,6 +166,11 @@ export function useCloudAccount({ hydrated, items, setItems, state, applyState, 
     if (!result.confirmEmail) setUser(result.user);
     return result;
   }, []);
+  const requestReset = useCallback(async (email: string) => { await cloudApi.sendPasswordReset(email); }, []);
+  const choosePassword = useCallback(async (password: string) => {
+    setUser(await cloudApi.setNewPassword(password));
+    setRecovering(false);
+  }, []);
   const signOut = useCallback(async () => {
     await cloudApi.signOut();
     setUser(null);
@@ -168,6 +184,6 @@ export function useCloudAccount({ hydrated, items, setItems, state, applyState, 
     setProfile(await cloudApi.updateProfile(user.id, patch));
   }, [user]);
 
-  return { configured, user, profile, status, message, lastSynced, syncNow, signIn, signUp, signOut, saveProfile };
+  return { configured, user, profile, status, message, lastSynced, syncNow, signIn, signUp, signOut, saveProfile, recovering, linkMessage, requestReset, choosePassword };
 }
 export type CloudAccount = ReturnType<typeof useCloudAccount>;

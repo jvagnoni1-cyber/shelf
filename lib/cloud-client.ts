@@ -58,13 +58,45 @@ export async function usernameAvailable(name: string) {
 }
 export async function signUp(email: string, password: string, username: string, displayName: string) {
   const client = await cloud();
-  const data = await must(client.auth.signUp({ email, password, options: { data: { username, display_name: displayName } } }));
+  // The confirmation email links back to this address (not a stale one).
+  const data = await must(client.auth.signUp({ email, password, options: { data: { username, display_name: displayName }, emailRedirectTo: `${window.location.origin}/` } }));
   return { user: data.user, confirmEmail: !data.session };
 }
 export async function signIn(email: string, password: string) {
   const client = await cloud();
   return (await must(client.auth.signInWithPassword({ email, password }))).user as User;
 }
+/** Emails a link that opens Shelf ready to choose a new password. */
+export async function sendPasswordReset(email: string) {
+  const client = await cloud();
+  await must(client.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/?reset` }));
+}
+
+/** When Shelf was opened from a reset (or confirmation) email, the link's
+ * hash carries a session or an error. Returns what it was, after taking it
+ * out of the address so it is never left in history. */
+export async function takeAuthFromUrl(): Promise<{ kind: "recovery" | "signedin" } | { kind: "error"; message: string } | null> {
+  const hash = window.location.hash;
+  if (!/[#&](access_token|error_code|error)=/.test(hash)) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  window.history.replaceState(null, "", `${window.location.pathname}#/settings`);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  const error = params.get("error_description") || params.get("error");
+  if (error) {
+    return { kind: "error", message: /expired|invalid/i.test(error) ? "That email link has expired or was already used. Ask for a new one below." : error.replace(/\+/g, " ") };
+  }
+  const access_token = params.get("access_token"), refresh_token = params.get("refresh_token");
+  if (!access_token || !refresh_token) return null;
+  const client = await cloud();
+  await must(client.auth.setSession({ access_token, refresh_token }));
+  return { kind: params.get("type") === "recovery" ? "recovery" : "signedin" };
+}
+
+export async function setNewPassword(password: string) {
+  const client = await cloud();
+  return (await must(client.auth.updateUser({ password }))).user as User;
+}
+
 export async function signOut() {
   const client = await cloud();
   // This device only; other phones stay signed in.

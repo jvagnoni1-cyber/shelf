@@ -2621,3 +2621,7 @@ body { overflow-x: clip; }
   .install-banner { left: 12px; right: 12px; width: auto; bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .install-banner { animation: none; } }
+
+/* Forgot password (v12.31) */
+.account-forgot { justify-self: end; align-self: flex-end; margin-top: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-soft); font-size: .84rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.account-forgot:hover, .account-forgot:focus-visible { color: var(--ink); }

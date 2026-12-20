@@ -311,3 +311,10 @@ Do not replace posters with person/director images. Future poster matching shoul
 - `InstallBanner` (components/install-app-button.tsx) shows "Get the Shelf app · Install" on every page when Shelf is open in a browser tab (never inside the installed app, never on browsers that cannot install). Where the browser gives an install event (Android Chrome/Edge, desktop Chrome) one tap opens the browser's own install prompt; elsewhere (iPhone, Samsung, Firefox Android, in-app browsers) it opens the step-by-step dialog, which is now a shared `InstallHelpDialog`. "Not now" hides it for 7 days (new key `disc-archive:install-banner:v1`).
 - A link ending in `/?install` always shows the bar and, where one tap is not possible, opens the steps straight away: the link to send friends.
 - Hidden while the editor or scanner is open. Checked: Android (prompt fires, bar goes), iPhone (steps), Instagram in-app (open-in-browser steps + copy link), desktop; axe clean at 390 and 1280.
+
+## v12.31 — forgot password
+
+- Sign in now has **Forgot password?** → "Reset your password" (email) → `resetPasswordForEmail` with `redirectTo` = this address + `/?reset`. The email link lands with the session in the hash (implicit flow); `takeAuthFromUrl` (lib/cloud-client.ts) sets the session, removes the tokens from the address, goes to Settings, and the account panel shows **Choose a new password** (`updateUser`). Expired or used links show "That email link has expired or was already used. Ask for a new one below."
+- Sign-up confirmation emails now link back to this address (`emailRedirectTo`), not to Supabase's Site URL.
+- **Owner action (Supabase dashboard → Authentication → URL Configuration):** set Site URL to the current Shelf address and add `https://<current address>/**` to Redirect URLs. Supabase only sends people back to listed addresses; anything else falls back to the Site URL.
+- Checked with Supabase mocked (no real emails): request, landing, new password saved and signed in, expired link.
