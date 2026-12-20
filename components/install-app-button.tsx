@@ -27,6 +27,8 @@ export function InstallAppButton({ disabled = false }: { disabled?: boolean }) {
   const [updateMessage, setUpdateMessage] = useState("");
 
   useEffect(() => {
+    // Browser details exist only after the first render (the server has none).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser-only state once on mount
     setInstalled(appIsInstalled());
     setPlatform(detectInstallPlatform(window.navigator.userAgent, window.navigator.maxTouchPoints));
     setEdge(isEdge(window.navigator.userAgent));

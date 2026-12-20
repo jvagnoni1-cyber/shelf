@@ -82,7 +82,7 @@ Production check:
 npm run build
 ```
 
-The published snapshot passed the production build and browser QA. `npm run lint` currently reports the project's strict React `set-state-in-effect` findings around client hydration and the service-worker install component; treat these as refactoring work rather than a release blocker.
+Preview the built Worker with `npm start` (wrangler, port 8787). Since vinext 1.4, `vinext start` cannot run this Cloudflare build in Node. `npm run lint` reports 0 problems.
 
 ## Artwork
 
@@ -166,3 +166,10 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Home stats: Collected, Wanted, Avg rating, Avg paid.
 - File budget: about 17,100 files in `public/` (Cloudflare free plan limit 20,000 per deployment).
 - Next big idea from the owner: friends who can see each other's shelves and wantlists. That needs accounts and a sync service (e.g. D1 + auth on the same Cloudflare account); the app is local-only today.
+
+## v12.9 audit and v12.10 follow-up
+
+- `AUDIT.md` lists every finding and its status.
+- Uploaded covers are stored in IndexedDB (`lib/image-store.ts`, database `shelf-images`). `disc-archive:items:v1` holds `idb:<16 hex>` in `artworkUrl`; the app swaps them back for data: URLs on load, so screens and backups see ordinary images. Inline images from older versions move over on first load; unused images are swept after each save (keeping those the recovery copy needs). Key names and backup version 2 are unchanged.
+- `scripts/library-includes.json`: TMDB ids always added by `expand-library.mjs`.
+- vinext 1.4.9: build files are now under `/_next/static/` (cached for a year via `public/_headers`).

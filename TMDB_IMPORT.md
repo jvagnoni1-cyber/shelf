@@ -48,6 +48,10 @@ Then run `npm run build` (or `npm run deploy`).
 - Writes `app/film-expansion-3.json`, adds to `app/people-credits.json` and
   rebuilds the credit files. Responses are cached in `.tmdb-cache/`
   (git-ignored), so an interrupted run resumes quickly.
+- To add a disc film the rules miss (too few votes, or TMDB lacks its disc
+  release), put its TMDB id in `scripts/library-includes.json` and run the
+  script again. Listed films skip the vote, disc and short-film checks and are
+  never pruned.
 - Cloudflare's free Workers plan allows 20,000 files per deployment; keep
   `public/posters` plus the other assets under that.
 

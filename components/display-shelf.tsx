@@ -34,12 +34,11 @@ const HEIGHT: Record<SpineStyle, number> = { criterion: 236, uhd: 226, bluray: 2
 // site, so the canvas is never tainted). Falls back to a dark neutral.
 const colourCache = new Map<string, string>();
 function useCoverColour(src: string) {
-  const [colour, setColour] = useState(() => colourCache.get(src) ?? "");
+  // The sampled colour is remembered per image; a cached one is used at once.
+  const [sampled, setSampled] = useState<{ src: string; colour: string } | null>(null);
+  const colour = colourCache.get(src) ?? (sampled?.src === src ? sampled.colour : "");
   useEffect(() => {
-    if (!src || colourCache.has(src)) {
-      setColour(colourCache.get(src) ?? "");
-      return;
-    }
+    if (!src || colourCache.has(src)) return;
     let cancelled = false;
     const image = new Image();
     image.decoding = "async";
@@ -62,7 +61,7 @@ function useCoverColour(src: string) {
         }
         const value = `rgb(${Math.round(r / weight)}, ${Math.round(g / weight)}, ${Math.round(b / weight)})`;
         colourCache.set(src, value);
-        if (!cancelled) setColour(value);
+        if (!cancelled) setSampled({ src, colour: value });
       } catch {
         // Leave the fallback colour.
       }

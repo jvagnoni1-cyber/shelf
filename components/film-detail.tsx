@@ -143,7 +143,7 @@ export function FilmDetail({
                 type="button"
                 className={path === activePoster ? "poster-choice selected" : "poster-choice"}
                 aria-pressed={path === activePoster}
-                aria-label={`${index === 0 ? "Default poster" : `Alternate poster ${index}`} for ${film.title}`}
+                aria-label={`${index === 0 ? "Default" : `Alt ${index}`} poster for ${film.title}`}
                 onClick={() => onChoosePoster(index === 0 ? null : path)}
               >
                 <img src={path} alt="" loading="lazy" />

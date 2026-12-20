@@ -1,6 +1,6 @@
 {
   "source": "TMDB",
-  "generatedAt": "2026-12-20T06:20:34.800Z",
+  "generatedAt": "2026-12-20T06:46:48.362Z",
   "films": {
     "seven samurai::1954": {
       "tmdbId": 346,
@@ -1714938,6 +1714938,414 @@
           "tmdbId": 1244720,
           "job": "Director",
           "department": "Directing"
+        }
+      ],
+      "posters": []
+    },
+    "the firemens ball::1967": {
+      "tmdbId": "38442",
+      "cast": [
+        {
+          "name": "Jan Vostrčil",
+          "tmdbId": 120481,
+          "character": "Head of Committee",
+          "order": 0
+        },
+        {
+          "name": "Josef Šebánek",
+          "tmdbId": 585186,
+          "character": "Committee Member",
+          "order": 1
+        },
+        {
+          "name": "František Debelka",
+          "tmdbId": 1152403,
+          "character": "Committee Member",
+          "order": 2
+        },
+        {
+          "name": "Josef Valnoha",
+          "tmdbId": 1152401,
+          "character": "Committee Member",
+          "order": 3
+        },
+        {
+          "name": "Ladislav Adam",
+          "tmdbId": 1152410,
+          "character": "Committee Member",
+          "order": 4
+        },
+        {
+          "name": "Vratislav Čermák",
+          "tmdbId": 1152405,
+          "character": "Committee Member",
+          "order": 5
+        },
+        {
+          "name": "Václav Novotný",
+          "tmdbId": 1152407,
+          "character": "Committee Member",
+          "order": 6
+        },
+        {
+          "name": "František Paska",
+          "tmdbId": 1152409,
+          "character": "Committee Member",
+          "order": 7
+        },
+        {
+          "name": "František Reinstein",
+          "tmdbId": 1152408,
+          "character": "Committee Member",
+          "order": 8
+        },
+        {
+          "name": "Josef Řehořek",
+          "tmdbId": 1152404,
+          "character": "Committee Member",
+          "order": 9
+        },
+        {
+          "name": "J. Řeháček",
+          "tmdbId": 3543836,
+          "character": "Commitee Member",
+          "order": 10
+        },
+        {
+          "name": "Josef Kolb",
+          "tmdbId": 120480,
+          "character": "Josef",
+          "order": 11
+        },
+        {
+          "name": "Milada Ježková",
+          "tmdbId": 11743,
+          "character": "Josef's Wife",
+          "order": 12
+        },
+        {
+          "name": "František Svět",
+          "tmdbId": 3376127,
+          "character": "Old Man",
+          "order": 13
+        },
+        {
+          "name": "Jan Stöckl",
+          "tmdbId": 1152411,
+          "character": "Retired Fire Chief",
+          "order": 14
+        }
+      ],
+      "crew": [
+        {
+          "name": "Miloš Forman",
+          "tmdbId": 3974,
+          "job": "Director",
+          "department": "Directing"
+        },
+        {
+          "name": "Carlo Ponti",
+          "tmdbId": 3778,
+          "job": "Producer",
+          "department": "Production"
+        },
+        {
+          "name": "Ivan Passer",
+          "tmdbId": 84736,
+          "job": "Screenplay",
+          "department": "Writing"
+        },
+        {
+          "name": "Miloš Forman",
+          "tmdbId": 3974,
+          "job": "Screenplay",
+          "department": "Writing"
+        },
+        {
+          "name": "Jaroslav Papoušek",
+          "tmdbId": 120482,
+          "job": "Screenplay",
+          "department": "Writing"
+        },
+        {
+          "name": "Karel Mareš",
+          "tmdbId": 1136796,
+          "job": "Original Music Composer",
+          "department": "Sound"
+        },
+        {
+          "name": "Miroslav Ondříček",
+          "tmdbId": 4008,
+          "job": "Director of Photography",
+          "department": "Camera"
+        },
+        {
+          "name": "Václav Šašek",
+          "tmdbId": 1295549,
+          "job": "Story",
+          "department": "Writing"
+        },
+        {
+          "name": "Rudolf Hájek",
+          "tmdbId": 1537636,
+          "job": "Producer",
+          "department": "Production"
+        }
+      ],
+      "posters": []
+    },
+    "the hit::1984": {
+      "tmdbId": "19621",
+      "cast": [
+        {
+          "name": "John Hurt",
+          "tmdbId": 5049,
+          "character": "Braddock",
+          "order": 0
+        },
+        {
+          "name": "Terence Stamp",
+          "tmdbId": 28641,
+          "character": "Willie Parker",
+          "order": 1
+        },
+        {
+          "name": "Tim Roth",
+          "tmdbId": 3129,
+          "character": "Myron",
+          "order": 2
+        },
+        {
+          "name": "Laura del Sol",
+          "tmdbId": 103670,
+          "character": "Maggie",
+          "order": 3
+        },
+        {
+          "name": "Bill Hunter",
+          "tmdbId": 23,
+          "character": "Harry",
+          "order": 4
+        },
+        {
+          "name": "Fernando Rey",
+          "tmdbId": 14821,
+          "character": "Policeman",
+          "order": 5
+        },
+        {
+          "name": "Jim Broadbent",
+          "tmdbId": 388,
+          "character": "Barrister",
+          "order": 6
+        },
+        {
+          "name": "Lennie Peters",
+          "tmdbId": 1408410,
+          "character": "Mr. Corrigan",
+          "order": 7
+        },
+        {
+          "name": "Bernie Searle",
+          "tmdbId": 1408411,
+          "character": "Hopwood",
+          "order": 8
+        },
+        {
+          "name": "Brian Royal",
+          "tmdbId": 1408412,
+          "character": "Fellows",
+          "order": 9
+        },
+        {
+          "name": "Albie Woodington",
+          "tmdbId": 53353,
+          "character": "Riordan",
+          "order": 10
+        },
+        {
+          "name": "Willoughby Gray",
+          "tmdbId": 10664,
+          "character": "Judge",
+          "order": 11
+        },
+        {
+          "name": "Manuel de Benito",
+          "tmdbId": 1169595,
+          "character": "Juan",
+          "order": 12
+        },
+        {
+          "name": "Juan Calot",
+          "tmdbId": 1408413,
+          "character": "Priest",
+          "order": 13
+        },
+        {
+          "name": "Enrique San Francisco",
+          "tmdbId": 115483,
+          "character": "Kidnapper",
+          "order": 14
+        }
+      ],
+      "crew": [
+        {
+          "name": "Stephen Frears",
+          "tmdbId": 3224,
+          "job": "Director",
+          "department": "Directing"
+        },
+        {
+          "name": "Peter Prince",
+          "tmdbId": 84958,
+          "job": "Writer",
+          "department": "Writing"
+        },
+        {
+          "name": "Jeremy Thomas",
+          "tmdbId": 3056,
+          "job": "Producer",
+          "department": "Production"
+        },
+        {
+          "name": "Joyce Herlihy",
+          "tmdbId": 11381,
+          "job": "Producer",
+          "department": "Production"
+        },
+        {
+          "name": "Mike Molloy",
+          "tmdbId": 84960,
+          "job": "Director of Photography",
+          "department": "Camera"
+        },
+        {
+          "name": "Paco de Lucía",
+          "tmdbId": 84959,
+          "job": "Original Music Composer",
+          "department": "Sound"
+        }
+      ],
+      "posters": []
+    },
+    "black girl::1966": {
+      "tmdbId": "95597",
+      "cast": [
+        {
+          "name": "Mbissine Thérèse Diop",
+          "tmdbId": 1467441,
+          "character": "Diouana",
+          "order": 0
+        },
+        {
+          "name": "Anne-Marie Jelinek",
+          "tmdbId": 1467443,
+          "character": "Madame",
+          "order": 1
+        },
+        {
+          "name": "Robert Fontaine",
+          "tmdbId": 1087675,
+          "character": "Monsieur",
+          "order": 2
+        },
+        {
+          "name": "Nar Sene",
+          "tmdbId": 1325161,
+          "character": "Diouana's Boyfriend",
+          "order": 3
+        },
+        {
+          "name": "Ibrahima Boy",
+          "tmdbId": 2724182,
+          "character": "Boy with Mask",
+          "order": 4
+        },
+        {
+          "name": "Bernard Delbard",
+          "tmdbId": 2724183,
+          "character": "Young Male Guest",
+          "order": 5
+        },
+        {
+          "name": "Nicole Donati",
+          "tmdbId": 2724184,
+          "character": "Young Female Guest",
+          "order": 6
+        },
+        {
+          "name": "Raymond Lemeri",
+          "tmdbId": 2724186,
+          "character": "Old Male Guest",
+          "order": 7
+        },
+        {
+          "name": "Suzanne Lemeri",
+          "tmdbId": 2724187,
+          "character": "Old Female Guest",
+          "order": 8
+        },
+        {
+          "name": "Philippe",
+          "tmdbId": 3613088,
+          "character": "Couple's Oldest Son",
+          "order": 9
+        },
+        {
+          "name": "Sophie",
+          "tmdbId": 3613089,
+          "character": "Couple's Daughter",
+          "order": 10
+        },
+        {
+          "name": "Damien",
+          "tmdbId": 3613090,
+          "character": "Couple's Youngest Son",
+          "order": 11
+        },
+        {
+          "name": "Toto Bissainthe",
+          "tmdbId": 40315,
+          "character": "Diouana (voice)",
+          "order": 12
+        },
+        {
+          "name": "Robert Marcy",
+          "tmdbId": 2570310,
+          "character": "Monsieur (voice)",
+          "order": 13
+        },
+        {
+          "name": "Sophie Leclair",
+          "tmdbId": 1777415,
+          "character": "Madame (voice)",
+          "order": 14
+        }
+      ],
+      "crew": [
+        {
+          "name": "André Zwobada",
+          "tmdbId": 133187,
+          "job": "Producer",
+          "department": "Production"
+        },
+        {
+          "name": "Ousmane Sembène",
+          "tmdbId": 557134,
+          "job": "Director",
+          "department": "Directing"
+        },
+        {
+          "name": "Ousmane Sembène",
+          "tmdbId": 557134,
+          "job": "Writer",
+          "department": "Writing"
+        },
+        {
+          "name": "Christian Lacoste",
+          "tmdbId": 1200627,
+          "job": "Director of Photography",
+          "department": "Camera"
         }
       ],
       "posters": []

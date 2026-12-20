@@ -23,6 +23,13 @@ const eslintConfig = defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
+  {
+    rules: {
+      // Posters are bundled, already-sized WebP files served by Cloudflare;
+      // vinext has no next/image optimiser on Workers, so plain <img> is right.
+      "@next/next/no-img-element": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

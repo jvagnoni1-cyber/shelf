@@ -58,7 +58,7 @@ the new site Settings → Restore backup.
 ## Other commands
 
 - `npm run build` builds into `dist/` without deploying.
-- `npm start` serves the built app locally.
+- `npm start` serves the built app locally in the Workers runtime (wrangler), on port 8787. Run `npm run build` first.
 - `npm test` builds, then runs `node --test tests/*.test.mjs`.
 - `npm run lint` runs ESLint.
 

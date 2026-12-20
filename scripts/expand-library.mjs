@@ -36,6 +36,9 @@ const API = "https://api.themoviedb.org/3";
 const IMAGE_BASE = "https://image.tmdb.org/t/p";
 const EXPANSION_PATH = path.join(ROOT, "app", "film-expansion-3.json");
 const CREDITS_PATH = path.join(ROOT, "app", "people-credits.json");
+// TMDB ids always added, whatever their vote count or release data: films on
+// disc that the automatic rules miss.
+const INCLUDES_PATH = path.join(ROOT, "scripts", "library-includes.json");
 const CONCURRENCY = 8;
 const MIN_INTERVAL_MS = 22; // about 45 requests a second, under TMDB's limit
 const FIRST_YEAR = 1902;
@@ -208,6 +211,7 @@ export async function main(argv) {
   const { filmKey } = loadModule(path.join(ROOT, "lib", "film-keys.ts"));
   const credits = JSON.parse(fs.readFileSync(CREDITS_PATH, "utf8"));
   const expansion = fs.existsSync(EXPANSION_PATH) ? JSON.parse(fs.readFileSync(EXPANSION_PATH, "utf8")) : [];
+  const forced = new Set(fs.existsSync(INCLUDES_PATH) ? JSON.parse(fs.readFileSync(INCLUDES_PATH, "utf8")).ids.map(Number) : []);
 
   // Re-check films added on earlier runs (from the cache), so a rule change
   // or a film that turns out to be a short is applied to them too.
@@ -219,7 +223,7 @@ export async function main(argv) {
     const key = filmKey(film.title, film.year);
     const id = credits.films[key]?.tmdbId;
     const file = id ? path.join(args.cache, "movie", `${id}.json`) : null;
-    if (!file || !fs.existsSync(file)) continue;
+    if (!file || !fs.existsSync(file) || forced.has(Number(id))) continue;
     const data = JSON.parse(fs.readFileSync(file, "utf8"));
     if (knownShorts.has(Number(id)) || !likelyOnDisc(data.release_dates, film.year)) {
       pruned.push(`${film.title} (${film.year})`);
@@ -265,6 +269,7 @@ export async function main(argv) {
   }
   const shortIds = new Set(shortList);
 
+  for (const id of forced) if (!candidates.some((film) => film.id === id)) candidates.unshift({ id, title: "", votes: Infinity });
   const fresh = candidates.filter((film) => !knownIds.has(String(film.id))).slice(0, args.limit);
   console.log(`${candidates.length} films with ${args.minVotes}+ votes; ${fresh.length} not yet in the library`);
 
@@ -298,8 +303,8 @@ export async function main(argv) {
     if (!data || data.adult) continue;
     const year = Number(String(data.release_date || "").slice(0, 4));
     if (!year) { skipped.noDate += 1; continue; }
-    if (shortIds.has(film.id)) { skipped.short += 1; continue; }
-    if (!likelyOnDisc(data.release_dates, year)) { skipped.noDisc += 1; continue; }
+    if (!forced.has(film.id) && shortIds.has(film.id)) { skipped.short += 1; continue; }
+    if (!forced.has(film.id) && !likelyOnDisc(data.release_dates, year)) { skipped.noDisc += 1; continue; }
     const key = filmKey(data.title, year);
     if (knownKeys.has(key)) { skipped.duplicate += 1; continue; }
     if (!data.poster_path) { skipped.noPoster += 1; continue; }

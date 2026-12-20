@@ -36,6 +36,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { InstallAppButton } from "@/components/install-app-button";
 import { startPwa } from "@/lib/pwa";
+import { browserImageStore, packItems, referencedImages, unpackItems } from "@/lib/image-store";
 import { FILM_LIBRARY, type FilmReference } from "./film-library";
 import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
@@ -128,7 +129,7 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.9";
+const APP_VERSION = "12.10";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -305,7 +306,7 @@ function CoverImage({ title, year, artworkUrl, cover }: { title: string; year?: 
           onError={() => setBrokenSource(source)}
         />
       ) : (
-        <div className="cover-fallback" aria-label={`${title} cover placeholder`}>
+        <div className="cover-fallback" aria-hidden="true">
           <span className="cover-kicker">Motion picture</span>
           <strong>{initials || "FILM"}</strong>
           <span className="cover-title">{title}</span>
@@ -402,16 +403,16 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
   return (
     <article className={`film-card ${view === "list" ? "film-card-list" : "film-card-grid"}`}>
       <div className="cover-wrap">
-        <button className="cover-button" type="button" onClick={onOpenFilm} aria-label={`Open ${title}`}>
+        <button className="cover-button" type="button" onClick={onOpenFilm}><span className="sr-only">Open {title}</span>
           <CoverImage title={title} year={year} artworkUrl={artworkUrl} cover={item?.cover} />
         </button>
         <div className="cover-actions">
           {isLibrary ? (
             <>
-              <button type="button" className={owned ? "quick-action active" : "quick-action"} onClick={() => onAdd("owned")} aria-label={`Add ${title} to collection`}>
+              <button type="button" className={owned ? "quick-action active" : "quick-action"} onClick={() => onAdd("owned")} aria-label={`${owned ? "Owned" : "Collect"}: add ${title} to collection`}>
                 {owned ? <Check /> : <Plus />}<span>{owned ? "Owned" : "Collect"}</span>
               </button>
-              <button type="button" className={wanted ? "quick-action active teal" : "quick-action teal"} onClick={() => onAdd("wanted")} aria-label={`Add ${title} to wantlist`}>
+              <button type="button" className={wanted ? "quick-action active teal" : "quick-action teal"} onClick={() => onAdd("wanted")} aria-label={`${wanted ? "Wanted" : "Want"}: add ${title} to wantlist`}>
                 {wanted ? <Check /> : <Bookmark />}<span>{wanted ? "Wanted" : "Want"}</span>
               </button>
             </>
@@ -514,7 +515,7 @@ function ProfilePoster({ title, year, director, artworkUrl, cover, accession, ra
   return (
     <article className="profile-poster">
       <div className="profile-poster-art">
-        <button type="button" className="cover-button" onClick={onOpen} aria-label={`Open ${title}`}><CoverImage title={title} year={year} artworkUrl={artworkUrl} cover={cover} /></button>
+        <button type="button" className="cover-button" onClick={onOpen}><span className="sr-only">Open {title}</span><CoverImage title={title} year={year} artworkUrl={artworkUrl} cover={cover} /></button>
         <button type="button" className={favourite ? "profile-heart selected" : "profile-heart"} onClick={onToggleFavourite} aria-label={`${favourite ? "Remove" : "Add"} ${title} ${favourite ? "from" : "to"} your shelf`}><LibraryBig aria-hidden="true" /></button>
       </div>
       <Accession kind={accession.kind} number={accession.number} />
@@ -547,7 +548,12 @@ export default function Home() {
   const [packaging, setPackaging] = useState("All");
   const [sort, setSort] = useState("added");
   const [view, setView] = useState<ViewMode>("grid");
-  const [page, setPage] = useState(1);
+  // The page number belongs to one set of filters; changing any filter goes
+  // back to page 1.
+  const filterSignature = [tab, query, genre, director, format, packaging, sort].join("\u0000");
+  const [pageState, setPageState] = useState({ page: 1, signature: "" });
+  const page = pageState.signature === filterSignature ? pageState.page : 1;
+  const setPage = (update: (current: number) => number) => setPageState({ page: update(page), signature: filterSignature });
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftItem>(() => blankDraft());
@@ -584,16 +590,24 @@ export default function Home() {
   // Register the service worker and listen for installability on first load.
   useEffect(() => { startPwa(); }, []);
 
+  // Saved data is read after the first render so server and browser HTML
+  // match. Uploaded images come back from IndexedDB (lib/image-store.ts).
   useEffect(() => {
+    let live = true;
+    void (async () => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("items");
       if (raw) {
         const parsed = JSON.parse(raw);
         if (!Array.isArray(parsed)) throw new Error("Invalid stored collection");
-        const restored = parsed.map(itemFromUnknown);
+        const unpacked = await unpackItems(parsed, await browserImageStore());
+        if (!live) return;
+        const restored = unpacked.map(itemFromUnknown);
         if (restored.some((item) => !item)) throw new Error("Unrecognised stored item");
         setItems(restored as DiscItem[]);
-        savedSnapshot.current = JSON.stringify(restored);
+        // Images still saved inline (older versions) move to IndexedDB on the
+        // first save, which an empty snapshot forces.
+        savedSnapshot.current = raw.includes('"data:image/') ? "" : JSON.stringify(restored);
       } else savedSnapshot.current = "[]";
       canSave.current = true;
       const storedView = localStorage.getItem(VIEW_KEY);
@@ -614,27 +628,45 @@ export default function Home() {
       const storedShelf = JSON.parse(localStorage.getItem(SHELF_KEY) || localStorage.getItem(TOP_FOUR_KEY) || "[]");
       if (Array.isArray(storedShelf)) setShelf(canonicalKeyList(storedShelf.filter((value): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
     } catch {
+      if (!live) return;
       canSave.current = false;
       setStorageError("Saved data could not be read. It has been left untouched. Download a backup before restoring or changing anything.");
     } finally {
-      setHydrated(true);
+      if (live) setHydrated(true);
     }
+    })();
+    return () => { live = false; };
   }, []);
 
+  // Saves run one after another; each writes new images to IndexedDB first,
+  // then the collection (with image references) to localStorage.
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (!hydrated || !canSave.current) return;
     const snapshot = JSON.stringify(items);
     if (snapshot === savedSnapshot.current) return;
-    try {
-      // Retain a separate last-good copy before replacing the main record.
-      const previous = localStorage.getItem(STORAGE_KEY);
-      if (previous) localStorage.setItem(`${STORAGE_KEY}:recovery`, previous);
-      localStorage.setItem(STORAGE_KEY, snapshot);
-      savedSnapshot.current = snapshot;
-      setStorageError("");
-    } catch {
-      setStorageError("This change could not be saved on this device. Download a backup now before closing or updating the app.");
-    }
+    savedSnapshot.current = snapshot;
+    const toSave = items;
+    saveQueue.current = saveQueue.current.then(async () => {
+      const store = await browserImageStore();
+      const packed = await packItems(toSave, store);
+      try {
+        // Retain a separate last-good copy before replacing the main record.
+        const previous = localStorage.getItem(STORAGE_KEY);
+        if (previous) localStorage.setItem(`${STORAGE_KEY}:recovery`, previous);
+        localStorage.setItem(STORAGE_KEY, packed);
+        setStorageError("");
+        // Drop images nothing points at, keeping any the recovery copy needs.
+        if (store) {
+          const keep = referencedImages(packed);
+          for (const id of referencedImages(previous)) keep.add(id);
+          await store.keepOnly(keep).catch(() => undefined);
+        }
+      } catch {
+        if (savedSnapshot.current === snapshot) savedSnapshot.current = "";
+        setStorageError("This change could not be saved on this device. Download a backup now before closing or updating the app.");
+      }
+    });
   }, [hydrated, items]);
 
   useEffect(() => {
@@ -643,6 +675,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!hydrated || !canSave.current) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reports a failed write to localStorage.
     try { localStorage.setItem(RATINGS_KEY, JSON.stringify(ratings)); } catch { setStorageError("Your ratings could not be saved on this device. Download a backup before closing the app."); }
   }, [hydrated, ratings]);
 
@@ -651,17 +684,15 @@ export default function Home() {
     try {
       localStorage.setItem(SHELF_KEY, JSON.stringify(shelf));
       localStorage.setItem(TOP_FOUR_KEY, JSON.stringify(shelf.slice(0, 4)));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reports a failed write to localStorage.
     } catch { setStorageError("Your shelf could not be saved on this device. Download a backup before closing the app."); }
   }, [hydrated, shelf]);
 
   useEffect(() => {
     if (!hydrated || !canSave.current) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reports a failed write to localStorage.
     try { localStorage.setItem(POSTER_CHOICE_KEY, JSON.stringify(posterChoices)); } catch { setStorageError("Your poster choices could not be saved on this device."); }
   }, [hydrated, posterChoices]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [tab, query, genre, director, format, packaging, sort]);
 
   const ownedItems = useMemo(() => items.filter((item) => item.status === "owned"), [items]);
   const wantedItems = useMemo(() => items.filter((item) => item.status === "wanted"), [items]);
@@ -1116,7 +1147,7 @@ export default function Home() {
         {tab === "home" ? (
           <div className="profile-page wall-home">
             <section className="wall-hero" aria-labelledby="wall-title">
-              <div className="wall-grid">{heroWall.map((film) => <button type="button" key={film.key} className="wall-poster" onClick={() => openFilm(film.key)} aria-label={`Open ${film.title}`} tabIndex={-1}><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>)}</div>
+              <div className="wall-grid">{heroWall.map((film) => <button type="button" key={film.key} className="wall-poster" onClick={() => openFilm(film.key)} tabIndex={-1}><span className="sr-only">Open {film.title}</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /></button>)}</div>
               <div className="wall-fade" aria-hidden="true" />
               <div className="wall-copy">
                 <h1 id="wall-title">Everything you own, wall&nbsp;to&nbsp;wall.</h1>

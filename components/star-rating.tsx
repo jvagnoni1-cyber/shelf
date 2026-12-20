@@ -20,7 +20,7 @@ export function StarRating({ value, onChange, label }: { value: number; onChange
           );
         })}
       </div>
-      <button type="button" className="rating-readout" onClick={() => value && onChange(0)} aria-label={value ? `Clear rating for ${label}` : undefined}>{value ? value.toFixed(1) : "Rate"}</button>
+      <button type="button" className="rating-readout" onClick={() => value && onChange(0)} aria-label={value ? `${value.toFixed(1)}: clear rating for ${label}` : undefined}>{value ? value.toFixed(1) : "Rate"}</button>
     </div>
   );
 }

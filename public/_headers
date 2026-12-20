@@ -1,11 +1,11 @@
 # Cloudflare static asset headers.
-# Posters and fonts are named by content, so they never change: cache for a year.
+# Posters, fonts and build files (/_next/static) are named by content, so they never change: cache for a year.
 /posters/*
   Cache-Control: public, max-age=31536000, immutable
   X-Content-Type-Options: nosniff
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
-/assets/*
+/_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 /*
   X-Content-Type-Options: nosniff
