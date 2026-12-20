@@ -195,3 +195,9 @@ Do not replace posters with person/director images. Future poster matching shoul
 - `#/value` page (`components/collection-value-page.tsx`): total, gain/loss, paid and averages, how much is estimated, by format, most valuable (tap to edit). Home has a "Collection value" card; Collection can sort by worth.
 - Market prices are not connected yet: a source (e.g. eBay's API) needs a developer account and its terms checked. It would slot in as a step between "your value" and "price paid".
 - Accessibility at desktop width: header tabs no longer point at missing panels (`aria-controls` cleared); the logo button's spoken name starts with its visible text. axe is clean at 390px and 1280px.
+
+## v12.14 — value ranges, condition and store
+
+- `DiscItem.condition` ("new" | "used", optional) and `DiscItem.source` (store, free text up to 60 characters, with suggestions from `COMMON_STORES` plus stores already used). Owned editions only; in backups and the CSV export.
+- `valueCollection` now returns a range per edition and in total (`low`/`high`, `totalLow`/`totalHigh`): the span of "Worth now" and price paid, or the 25th–75th percentile of comparable editions (same format and condition first: source `similar`). Also `byStore` and `byCondition`.
+- Value page shows the range, "Where you buy" and "New and second-hand". `ROADMAP.md` has notes on eBay, Amazon and iMusic as automatic price sources.

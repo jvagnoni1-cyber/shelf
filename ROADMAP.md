@@ -16,7 +16,10 @@ offline. Do this first, then the social features one at a time.
 
 1. **Collection value**: first version shipped in v12.13 (owner's own
    "Worth now" per edition, estimates from price paid and format averages,
-   `#/value` page). Still to do: market prices.
+   `#/value` page). v12.14 added a low–high range, condition (new or
+   second-hand) and where each edition was bought. Still to do: automatic
+   prices from eBay, Amazon and iMusic (see "Automatic prices" below), then
+   an average of what all Shelf users paid, by edition and condition.
    - Show "You paid" (sum of prices) beside an "Estimated value".
    - Value needs market prices per *edition*, not per film. Sources to look
      into: eBay sold listings (eBay's API), or prices users enter when they
@@ -57,3 +60,28 @@ Needed before a public launch: collectors own season box sets.
   as commercial).
 - MoviePosterDB links and any label news also need their terms checked.
 - Privacy policy and data export/delete once accounts exist.
+
+## Automatic prices: eBay, Amazon, iMusic
+
+Checked 20 December 2026 (from what is publicly known; confirm current terms
+when signing up).
+
+- **eBay**: the realistic first source. A free eBay developer account gives
+  the Browse API (current listings, with condition new or used, and prices in
+  AUD from ebay.com.au). Sold prices, which are what "worth" really means,
+  sit in the Marketplace Insights API, which eBay grants only on application.
+  Plan: start with current listing prices (low to high of matching listings,
+  split by condition), apply for sold data. Needs the key on the server (a
+  Worker secret), matching by title, year and format, and caching to stay in
+  eBay's call limits.
+- **Amazon**: prices come from the Product Advertising API, which needs an
+  Amazon Associates (affiliate) account with recent qualifying sales before
+  access is granted, and its terms limit storing prices and require links back
+  to Amazon. Better suited to "buy new from $X at Amazon" links than to
+  valuing a collection.
+- **iMusic**: no public price API is known. Scraping its pages would likely
+  break its terms; ask iMusic about an affiliate feed instead.
+- **Shelf users' own prices** need accounts and a shared catalogue of
+  editions (so one user's "Criterion 4K, 2023" matches another's), like
+  Discogs releases. Collect price, condition, store and date per purchase;
+  show low, median and high once enough people report.

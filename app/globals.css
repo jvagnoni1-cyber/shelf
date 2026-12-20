@@ -1906,3 +1906,8 @@ body { overflow-x: clip; }
   .value-top button { grid-template-columns: 40px minmax(0, 1fr) auto; }
   .value-top-edit { display: none; }
 }
+.value-bar-similar { background: #b6bcc6; }
+.value-conditions { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.value-conditions li { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 12px; }
+.value-conditions li span { color: var(--muted-foreground); font-size: .78rem; }
+.value-conditions li strong { color: var(--ink); font: 800 1.3rem/1.1 var(--display); font-variant-numeric: tabular-nums; }

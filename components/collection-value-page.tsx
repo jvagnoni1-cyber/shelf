@@ -12,11 +12,14 @@ const exact = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD
 const SOURCE_LABEL: Record<ValueSource, string> = {
   yours: "Your value",
   paid: "Price paid",
+  similar: "Similar editions",
   format: "Format average",
   average: "Collection average",
   none: "No price yet",
 };
-const SOURCE_ORDER: ValueSource[] = ["yours", "paid", "format", "average", "none"];
+const SOURCE_ORDER: ValueSource[] = ["yours", "paid", "similar", "format", "average", "none"];
+const CONDITION_LABEL = { new: "New", used: "Second-hand", unknown: "Condition not set" } as const;
+const range = (low: number, high: number, format: Intl.NumberFormat) => (Math.round(low) === Math.round(high) ? format.format(high) : `${format.format(low)}–${format.format(high)}`);
 const TOP_COUNT = 12;
 
 export function CollectionValuePage({ value, onBack, onEdit, renderCover }: {
@@ -33,9 +36,9 @@ export function CollectionValuePage({ value, onBack, onEdit, renderCover }: {
       <DetailBack onBack={onBack} />
       <header className="value-hero">
         <p className="eyebrow">Collection value</p>
-        <h1 id="value-title">{hasNumbers ? whole.format(value.totalWorth) : "—"}</h1>
+        <h1 id="value-title">{hasNumbers ? range(value.totalLow, value.totalHigh, whole) : "—"}</h1>
         <p className="value-hero-sub">
-          {value.count ? `Estimated worth of your ${value.count} ${value.count === 1 ? "edition" : "editions"}.` : "Add editions to your collection to see what it is worth."}
+          {value.count ? `${hasNumbers ? `Best guess ${whole.format(value.totalWorth)} for` : "Add prices to value"} your ${value.count} ${value.count === 1 ? "edition" : "editions"}.` : "Add editions to your collection to see what it is worth."}
           {value.change !== 0 && <span className={`value-change ${value.change > 0 ? "up" : "down"}`}>{value.change > 0 ? "▲" : "▼"} {whole.format(Math.abs(value.change))} on what you paid<span className="sr-only">, across {value.changeCount} editions you have valued</span></span>}
         </p>
       </header>
@@ -57,7 +60,7 @@ export function CollectionValuePage({ value, onBack, onEdit, renderCover }: {
           </ul>
           <p className="value-explain">
             {estimated
-              ? `${estimated} ${estimated === 1 ? "edition is" : "editions are"} estimated: from the price you paid, or the average of your other editions in the same format. Tap an edition and set “Worth now” for a better figure.`
+              ? `${estimated} ${estimated === 1 ? "edition is" : "editions are"} estimated: from the price you paid, or from your other editions in the same format and condition. The range runs from the lower to the higher of what you paid and what it is worth now; estimates use the middle half of similar editions. Tap an edition and set “Worth now” for a better figure.`
               : "Every edition uses the value you set."}
           </p>
         </section>
@@ -73,20 +76,39 @@ export function CollectionValuePage({ value, onBack, onEdit, renderCover }: {
         </section>
       )}
 
+      {value.byStore.some((row) => row.store !== "Not recorded") && (
+        <section className="value-card" aria-labelledby="value-stores">
+          <h2 id="value-stores">Where you buy</h2>
+          <table className="value-table">
+            <thead><tr><th scope="col">Store</th><th scope="col">Editions</th><th scope="col">Paid</th><th scope="col">Avg paid</th></tr></thead>
+            <tbody>{value.byStore.map((row) => <tr key={row.store}><th scope="row">{row.store}</th><td>{row.count}</td><td>{row.paid ? whole.format(row.paid) : "—"}</td><td>{row.averagePaid ? exact.format(row.averagePaid) : "—"}</td></tr>)}</tbody>
+          </table>
+        </section>
+      )}
+
+      {value.byCondition.some((row) => row.condition !== "unknown") && (
+        <section className="value-card" aria-labelledby="value-condition">
+          <h2 id="value-condition">New and second-hand</h2>
+          <ul className="value-conditions">
+            {value.byCondition.map((row) => <li key={row.condition}><span>{CONDITION_LABEL[row.condition]}</span><strong>{row.averagePaid ? exact.format(row.averagePaid) : "—"}</strong><span>avg paid · {row.count} {row.count === 1 ? "edition" : "editions"}</span></li>)}
+          </ul>
+        </section>
+      )}
+
       {hasNumbers && (
         <section className="value-card" aria-labelledby="value-top">
           <h2 id="value-top">Most valuable</h2>
           <ol className="value-top">
-            {value.items.slice(0, TOP_COUNT).map(({ item, worth, source }) => (
+            {value.items.slice(0, TOP_COUNT).map(({ item, low, high, source }) => (
               <li key={item.id}>
                 <button type="button" onClick={() => onEdit(item)}>
                   <span className="value-top-cover" aria-hidden="true">{renderCover(item)}</span>
                   <span className="value-top-text">
                     <strong>{item.title}</strong>
-                    <span>{[item.year, item.label, item.format, item.edition].filter(Boolean).join(" · ")}</span>
+                    <span>{[item.year, item.label, item.format, item.condition && CONDITION_LABEL[item.condition], item.edition].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="value-top-worth">
-                    <strong>{exact.format(worth)}</strong>
+                    <strong>{Math.round(low) === Math.round(high) ? exact.format(high) : range(low, high, whole)}</strong>
                     <span>{SOURCE_LABEL[source]}</span>
                   </span>
                   <Pencil className="value-top-edit" aria-hidden="true" />
@@ -98,7 +120,7 @@ export function CollectionValuePage({ value, onBack, onEdit, renderCover }: {
         </section>
       )}
 
-      <p className="value-note">Prices are in AUD and stay on this device. Market prices from sales are planned for a later version.</p>
+      <p className="value-note">Prices are in AUD and stay on this device. Automatic prices (from sales on other sites, or what other Shelf users paid) are planned for a later version.</p>
     </section>
   );
 }

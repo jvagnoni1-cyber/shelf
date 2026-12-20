@@ -41,7 +41,7 @@ import { FILM_LIBRARY, type FilmReference } from "./film-library";
 import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
 import { FilmDetail } from "../components/film-detail";
-import type { DiscItem, ShelfStatus } from "../lib/shelf-types";
+import type { DiscItem, ItemCondition, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
 import { Accession, DetailBack } from "../components/detail-shared";
 import { CollectionValuePage } from "../components/collection-value-page";
@@ -85,6 +85,8 @@ type DraftItem = {
   region: string;
   price: string;
   value: string;
+  condition: "" | ItemCondition;
+  source: string;
   date: string;
   notes: string;
   artworkUrl: string;
@@ -134,12 +136,13 @@ const TOP_FOUR_KEY = "disc-archive:top-four:v1";
 // time; the first four are still written to TOP_FOUR_KEY for older versions.
 const SHELF_KEY = "disc-archive:shelf:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.13";
+const APP_VERSION = "12.14";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
 const PACKAGINGS = ["All", "Standard", "Steelbook", "Digibook", "Slipcover", "Collector's Edition", "Limited Edition"];
 
+const COMMON_STORES = ["eBay", "Amazon", "iMusic", "JB Hi-Fi", "Sanity", "Big W", "Kmart", "Umbrella Entertainment", "Imprint (Via Vision)", "Criterion", "Arrow Video", "Second-hand shop", "Market or fair", "Gift"];
 const wholeMoney = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
 const money = new Intl.NumberFormat("en-AU", {
   style: "currency",
@@ -159,6 +162,8 @@ function blankDraft(status: ShelfStatus = "owned"): DraftItem {
     region: "B",
     price: "",
     value: "",
+    condition: "",
+    source: "",
     date: "",
     notes: "",
     artworkUrl: "",
@@ -205,6 +210,8 @@ function itemFromUnknown(value: unknown): DiscItem | null {
     region: typeof raw.region === "string" ? raw.region : "",
     price: Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : undefined,
     value: raw.value !== undefined && raw.value !== null && raw.value !== "" && Number.isFinite(numericValue) && numericValue > 0 ? numericValue : undefined,
+    condition: raw.condition === "new" || raw.condition === "used" ? raw.condition : undefined,
+    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim().slice(0, 60) : undefined,
     date: typeof raw.date === "string" ? raw.date : "",
     notes: typeof raw.notes === "string" ? raw.notes : "",
     label: typeof raw.label === "string" ? raw.label : "",
@@ -446,7 +453,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
         {item?.edition && <p className="edition-line">{item.edition}</p>}
         {item && (item.label || item.country || item.pressingYear || item.discCount) && <p className="edition-line">{[item.label, item.country, item.pressingYear, item.discCount && `${item.discCount} disc${item.discCount === "1" ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
         {item?.notes && <p className="notes-line">{item.notes}</p>}
-        {view === "list" && item && (item.price !== undefined || item.value !== undefined) && <p className="price-line">{[item.price !== undefined && `Paid ${money.format(item.price)}`, item.value !== undefined && `Worth ${money.format(item.value)}`].filter(Boolean).join(" · ")}</p>}
+        {view === "list" && item && (item.price !== undefined || item.value !== undefined) && <p className="price-line">{[item.price !== undefined && `Paid ${money.format(item.price)}${item.condition || item.source ? ` (${[item.condition === "new" ? "new" : item.condition === "used" ? "second-hand" : "", item.source].filter(Boolean).join(", ")})` : ""}`, item.value !== undefined && `Worth ${money.format(item.value)}`].filter(Boolean).join(" · ")}</p>}
       </div>
     </article>
   );
@@ -872,6 +879,8 @@ export default function Home() {
   const ratedValues = Object.values(ratings);
   const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
   const collectionValue = useMemo(() => valueCollection(items), [items]);
+  // Suggestions for "Bought from": stores already used, then common ones.
+  const storeOptions = useMemo(() => uniqueSorted([...items.map((item) => item.source ?? ""), ...COMMON_STORES]), [items]);
   // Average price paid, over owned editions that have a price recorded.
   const pricedItems = ownedItems.filter((item) => typeof item.price === "number" && item.price > 0);
   const averagePaid = pricedItems.length ? pricedItems.reduce((sum, item) => sum + (item.price ?? 0), 0) / pricedItems.length : 0;
@@ -957,6 +966,8 @@ export default function Home() {
       region: item.region,
       price: item.price !== undefined ? String(item.price) : "",
       value: item.value !== undefined ? String(item.value) : "",
+      condition: item.condition ?? "",
+      source: item.source ?? "",
       date: item.date,
       notes: item.notes,
       label: item.label,
@@ -991,6 +1002,8 @@ export default function Home() {
       region: draft.region,
       price: draft.status === "owned" && draft.price !== "" && Number.isFinite(priceValue) ? priceValue : undefined,
       value: draft.status === "owned" && draft.value !== "" && Number.isFinite(worthValue) && worthValue > 0 ? worthValue : undefined,
+      condition: draft.status === "owned" && draft.condition ? draft.condition : undefined,
+      source: draft.status === "owned" && draft.source.trim() ? draft.source.trim().slice(0, 60) : undefined,
       date: draft.status === "owned" ? draft.date : "",
       notes: draft.notes.trim(),
       label: draft.label.trim(),
@@ -1017,7 +1030,7 @@ export default function Home() {
     const rows = [...(status === "wanted" ? wantedItems : ownedItems)].sort((a, b) => a.addedAt - b.addedAt);
     if (!rows.length) return;
 
-    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", "My rating", "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
+    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", "My rating", "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
     const values = rows.map((item, index) => [
       index + 1,
       item.title,
@@ -1035,7 +1048,7 @@ export default function Home() {
       item.discCount,
       item.extras,
       item.price,
-      ...(status === "owned" ? [item.value] : []),
+      ...(status === "owned" ? [item.value, item.condition === "new" ? "New" : item.condition === "used" ? "Second-hand" : "", item.source] : []),
       item.date,
       item.notes,
       isUploadedImage(item.artworkUrl) ? "Uploaded image" : "",
@@ -1242,7 +1255,7 @@ export default function Home() {
               <button type="button" className="value-teaser" onClick={openValue}>
                 <span className="value-teaser-text">
                   <span className="value-teaser-kicker">Collection value</span>
-                  <span className="value-teaser-total">{collectionValue.totalWorth ? wholeMoney.format(collectionValue.totalWorth) : "Add prices"}</span>
+                  <span className="value-teaser-total">{collectionValue.totalWorth ? (Math.round(collectionValue.totalLow) === Math.round(collectionValue.totalHigh) ? wholeMoney.format(collectionValue.totalHigh) : `${wholeMoney.format(collectionValue.totalLow)}–${wholeMoney.format(collectionValue.totalHigh)}`) : "Add prices"}</span>
                   <span className="value-teaser-meta">{collectionValue.totalPaid ? `You paid ${wholeMoney.format(collectionValue.totalPaid)} · avg ${wholeMoney.format(collectionValue.averagePaid)} an edition` : "Add what you paid to see your collection's worth"}</span>
                 </span>
                 <ArrowRight aria-hidden="true" />
@@ -1369,7 +1382,7 @@ export default function Home() {
               </div>
             </div>
 
-            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div><div className="form-field"><Label htmlFor="worth">Worth now (AUD)</Label><Input id="worth" type="number" min="0" step="0.01" inputMode="decimal" value={draft.value} onChange={(event) => setDraft((current) => ({ ...current, value: event.target.value }))} placeholder="Optional" aria-describedby="worth-hint" /><p id="worth-hint" className="field-hint">What it would sell for today. Used for your collection value.</p></div></div></div>}
+            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div><div className="form-field"><Label htmlFor="condition">Condition</Label><NativeSelect id="condition" value={draft.condition} onChange={(event) => setDraft((current) => ({ ...current, condition: event.target.value as DraftItem["condition"] }))}><NativeSelectOption value="">Not set</NativeSelectOption><NativeSelectOption value="new">New</NativeSelectOption><NativeSelectOption value="used">Second-hand</NativeSelectOption></NativeSelect></div><div className="form-field"><Label htmlFor="store">Bought from</Label><Input id="store" list="store-options" maxLength={60} value={draft.source} onChange={(event) => setDraft((current) => ({ ...current, source: event.target.value }))} placeholder="eBay, Amazon, iMusic…" autoComplete="off" /><datalist id="store-options">{storeOptions.map((store) => <option key={store} value={store} />)}</datalist></div><div className="form-field"><Label htmlFor="worth">Worth now (AUD)</Label><Input id="worth" type="number" min="0" step="0.01" inputMode="decimal" value={draft.value} onChange={(event) => setDraft((current) => ({ ...current, value: event.target.value }))} placeholder="Optional" aria-describedby="worth-hint" /><p id="worth-hint" className="field-hint">What it would sell for today. Used for your collection value.</p></div></div></div>}
 
             <div className="form-section">
               <span className="form-section-label">Notes &amp; artwork</span>

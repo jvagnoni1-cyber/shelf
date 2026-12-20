@@ -1,6 +1,7 @@
 // Shared record types for the shelf. Kept out of app/page.tsx so detail
 // pages in components/ can use them without importing the page.
 export type ShelfStatus = "owned" | "wanted";
+export type ItemCondition = "new" | "used";
 
 export type DiscItem = {
   id: string;
@@ -16,6 +17,10 @@ export type DiscItem = {
   price?: number;
   // What the owner says the edition is worth now (AUD). Optional.
   value?: number;
+  // New (sealed / bought new) or second-hand. Optional.
+  condition?: ItemCondition;
+  // Where it was bought: "eBay", "Amazon", "iMusic", a shop, "Gift"...
+  source?: string;
   date: string;
   notes: string;
   artworkUrl: string;
