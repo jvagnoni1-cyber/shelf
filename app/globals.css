@@ -2689,3 +2689,10 @@ body { overflow-x: clip; }
 .welcome-dots span.on { width: 22px; background: var(--ink); }
 .welcome-skip { min-height: 44px; padding: 0 10px; color: var(--ink-soft); font-size: .9rem; font-weight: 700; }
 .welcome-skip:hover, .welcome-skip:focus-visible { color: var(--ink); }
+
+/* v12.35 Edition ratings: stars sit on each copy you own. */
+.edition-rating-note { margin: -4px 0 12px; color: var(--ink-soft, var(--ink)); font: .85rem/1.4 var(--sans); }
+.edition-card div.star-rating { display: flex; margin-top: 4px; }
+.edition-card div.star-row { display: flex; gap: 1px; }
+.edition-card .star-rating button { border-radius: 0; }
+.edition-card .star-rating .rating-readout { border-radius: 999px; }

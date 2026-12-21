@@ -16,7 +16,7 @@ import { moviePosterDbSearchUrl } from "@/lib/poster-search";
 export function FilmDetail({
   filmId,
   items,
-  rating,
+  ratingOf,
   inTopFour,
   onRate,
   onToggleTopFour,
@@ -32,9 +32,9 @@ export function FilmDetail({
 }: {
   filmId: string;
   items: DiscItem[];
-  rating: number;
+  ratingOf: (editionId: string) => number;
   inTopFour: boolean;
-  onRate: (value: number) => void;
+  onRate: (editionId: string, value: number) => void;
   onToggleTopFour: () => void;
   onBack: () => void;
   onOpenFilm: (key: string) => void;
@@ -93,7 +93,6 @@ export function FilmDetail({
           )}
 
           <div className="detail-actions">
-            <StarRating value={rating} onChange={onRate} label={film.title} />
             <Button type="button" variant="outline" onClick={onToggleTopFour}>
               {inTopFour ? "Remove from your shelf" : "Add to your shelf"}
             </Button>
@@ -109,6 +108,7 @@ export function FilmDetail({
 
       <section className="detail-section" aria-labelledby="editions-heading">
         <h2 id="editions-heading" className="section-label">Your editions</h2>
+        {editions.some((item) => item.status === "owned") && <p className="edition-rating-note">Stars rate your copy, not the film: the picture, extras, packaging and condition.</p>}
         {editions.length > 0 ? (
           <ul className="edition-list">
             {editions.map((item) => (
@@ -122,6 +122,7 @@ export function FilmDetail({
                       .join(" · ")}
                   </span>
                   {item.extras && <small>{item.extras.split("\n").map((line) => line.trim()).filter(Boolean).join(" · ")}</small>}
+                  {item.status === "owned" && <StarRating value={ratingOf(item.id)} onChange={(value) => onRate(item.id, value)} label={`your ${item.edition || item.format || "copy"} of ${film.title}`} />}
                 </div>
                 <Button type="button" variant="ghost" size="sm" onClick={() => onEditItem(item)}>Edit</Button>
               </li>

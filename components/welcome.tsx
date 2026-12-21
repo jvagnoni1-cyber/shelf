@@ -49,7 +49,7 @@ export function Welcome({ open, name, onClose, onAction }: { open: boolean; name
           <dl className="welcome-terms">
             <div><dt>Collected</dt><dd>Editions owned. A film on DVD and 4K counts twice.</dd></div>
             <div><dt>Wanted</dt><dd>Films on the wantlist.</dd></div>
-            <div><dt><Star aria-hidden="true" /> Avg rating</dt><dd>The average of the stars given to films.</dd></div>
+            <div><dt><Star aria-hidden="true" /> Edition rating</dt><dd>How good the copies are: picture, extras, packaging and condition. Stars rate the edition, not the film.</dd></div>
             <div><dt>Worth</dt><dd>What the collection is worth, from the values you enter. Private unless you choose to show it.</dd></div>
             <div><dt>Top ten</dt><dd>Up to ten favourites, shown spines-out on your shelf.</dd></div>
           </dl>

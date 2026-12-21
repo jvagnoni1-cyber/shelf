@@ -70,7 +70,7 @@ const HEADINGS: [ImportField, RegExp][] = [
   ["date", /^(date|date bought|purchase date|date purchased|purchased|bought|date added|added|acquired)$/],
   ["notes", /^(notes|note|comments|comment|my notes|description)$/],
   ["status", /^(status|list|shelf|collection status|owned|own)$/],
-  ["rating", /^(rating|my rating|stars|score|personal rating)$/],
+  ["rating", /^(rating|my rating|edition rating|stars|score|personal rating)$/],
   ["country", /^(country|country of release)$/],
   ["discs", /^(discs|disc count|number of discs|no\.? of discs|# discs)$/],
   ["extras", /^(special features|extras|features|bonus features)$/],
@@ -246,7 +246,7 @@ export function rowsFromCsv(rows: string[][], map: ColumnMap, hasHeadings: boole
 
 export const FIELD_NAMES: Record<ImportField, string> = {
   title: "Title", year: "Year", format: "Format", packaging: "Packaging", edition: "Edition", label: "Label", director: "Director", genre: "Genre", region: "Region",
-  price: "Price paid", value: "Worth", condition: "Condition", source: "Bought from", date: "Date bought", notes: "Notes", status: "Collection or wantlist", rating: "Rating",
+  price: "Price paid", value: "Worth", condition: "Condition", source: "Bought from", date: "Date bought", notes: "Notes", status: "Collection or wantlist", rating: "Edition rating",
   barcode: "Barcode", country: "Country", discs: "Discs", extras: "Special features", pressingYear: "Pressing year",
 };
 

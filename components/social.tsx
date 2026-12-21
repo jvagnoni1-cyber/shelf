@@ -9,6 +9,7 @@ import { filmKey } from "../lib/film-keys";
 import { initialsOf } from "./account-panel";
 import { LibraryStacks, type StackBook } from "./library-stacks";
 import { isSpineDesign } from "./movie-spine";
+import { averageOf, editionStars } from "../lib/edition-ratings";
 
 export type PosterArgs = { title: string; year?: number; artworkUrl?: string; cover?: string };
 type RenderPoster = (args: PosterArgs) => ReactNode;
@@ -145,8 +146,8 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
 
   const { profile, state, counts } = loaded;
   const name = profile.display_name || profile.username;
-  const ratings = Object.values(state?.ratings ?? {}).filter((value) => typeof value === "number");
-  const average = ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length : 0;
+  // Edition stars only (12.35); film ratings from older versions don't count.
+  const average = averageOf(editionStars(state?.ratings ?? {}, owned.map((edition) => edition.id)));
   const editionByFilm = new Map(owned.map((edition) => [filmKey(edition.title, edition.year ?? undefined), edition]));
   const shelf = (state?.shelf ?? []).flatMap((key) => {
     const edition = editionByFilm.get(key);
@@ -187,7 +188,7 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
       <div className="profile-stats profile-figures" aria-label={`${name}'s collection`} style={{ "--stat-cols": 2 + (average ? 1 : 0) + (profile.show_worth && profile.worth !== null ? 1 : 0) } as CSSProperties}>
         <div><strong>{owned.length}</strong><span>Collected</span></div>
         <div><strong>{wanted.length}</strong><span>Wanted</span></div>
-        {average > 0 && <div><strong>★{average.toFixed(1)}</strong><span>Avg rating</span></div>}
+        {average > 0 && <div><strong>★{average.toFixed(1)}</strong><span>Edition rating</span></div>}
         {profile.show_worth && profile.worth !== null && <div><strong>{money.format(profile.worth)}</strong><span>Worth</span></div>}
       </div>
 

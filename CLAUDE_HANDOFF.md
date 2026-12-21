@@ -344,3 +344,15 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Friends' profiles show only the figures they have: Avg rating only with ratings, Worth only when shared (no "—" tiles). Own profile unchanged (its Worth tile leads to the value page).
 - The install bar no longer shows on Settings (it covered the Create account button; Settings has its own install button).
 - Checked with Supabase mocked: field errors, focus, error clearing, taken email, landing on Home, welcome steps and actions, welcome not shown twice, 2-tile friend stats; axe clean.
+
+## v12.35 — stars rate the edition, not the film
+
+The owner doesn't want Shelf to become another film-rating app. Stars now rate the copy you own: picture, extras, packaging, condition.
+
+- Same storage: `disc-archive:ratings:v1` and the synced `ratings` column. Edition ratings are keyed `e:<item id>` (`lib/edition-ratings.ts`).
+- Migration: an effect runs `migrateRatings` whenever ratings or items change. An old film-key rating is copied onto each owned edition of that film, then dropped. Film ratings with no owned edition are kept but never shown or averaged. Old devices syncing film keys back get migrated again.
+- Stars show only on owned editions: collection cards, Home "Recently added", and each owned edition on the film page (with a one-line explanation). Not on library cards, wantlist cards or the film header.
+- Deleting an edition (or Undo after a CSV import) removes its rating.
+- Profile tile "Avg rating" → "Edition rating", averaged over owned editions only. The public profile does the same using the friend's edition ids. The welcome text explains it.
+- CSV export: "Edition rating" column (collection only). CSV import accepts "Edition rating", and applies stars to the imported owned editions.
+- Tests: `tests/edition-ratings.test.mjs`.

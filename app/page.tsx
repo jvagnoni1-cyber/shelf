@@ -44,6 +44,7 @@ import { browserImageStore, packItems, referencedImages, unpackItems } from "@/l
 import { FEATURED_FILMS, FILM_LIBRARY, type FilmReference } from "./film-library";
 import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
+import { averageOf, editionKey, editionStars, migrateRatings } from "../lib/edition-ratings";
 import { FilmDetail } from "../components/film-detail";
 import type { DiscItem, ItemCondition, ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
@@ -186,7 +187,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.34";
+const APP_VERSION = "12.35";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -493,7 +494,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
         <button type="button" className="film-title" onClick={onOpenFilm}>{title}</button>
         <p className="film-byline">{year || "Year unknown"}{director ? ` · ${director}` : ""}</p>
         <div className="film-personal-tools">
-          <StarRating value={rating} onChange={onRate} label={title} />
+          {item?.status === "owned" && <StarRating value={rating} onChange={onRate} label={`your ${item.format || "copy"} of ${title}`} />}
           <button type="button" className={inTopFour ? "top-four-toggle selected" : "top-four-toggle"} onClick={onToggleTopFour} aria-pressed={inTopFour} aria-label={`${inTopFour ? "Remove" : "Add"} ${title} ${inTopFour ? "from" : "to"} your shelf`}><LibraryBig aria-hidden="true" /> <span>Shelf</span></button>
         </div>
         <div className="film-meta">
@@ -588,7 +589,7 @@ function ProfilePoster({ title, year, director, artworkUrl, cover, accession, ra
       <Accession kind={accession.kind} number={accession.number} />
       <button type="button" className="film-title" onClick={onOpen}>{title}</button>
       <p className="film-byline">{year || "Year unknown"}{director ? ` · ${director}` : ""}</p>
-      <StarRating value={rating} onChange={onRate} label={title} />
+      <StarRating value={rating} onChange={onRate} label={`your copy of ${title}`} />
     </article>
   );
 }
@@ -788,6 +789,15 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Reports a failed write to localStorage.
     try { localStorage.setItem(RATINGS_KEY, JSON.stringify(ratings)); } catch { setStorageError("Your ratings could not be saved on this device. Download a backup before closing the app."); }
   }, [hydrated, ratings]);
+
+  // 12.35: stars rate editions, not films. Film ratings saved before (here,
+  // in a backup or from another device's sync) move onto the owned editions.
+  useEffect(() => {
+    if (!hydrated) return;
+    const moved = migrateRatings(ratings, items, filmKey);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- One-off move of old film ratings.
+    if (moved !== ratings) setRatings(moved);
+  }, [hydrated, ratings, items]);
 
   useEffect(() => {
     if (!hydrated || !canSave.current) return;
@@ -1001,8 +1011,8 @@ export default function Home() {
     }
     return wall.slice(0, Math.floor(wall.length / 6) * 6 || wall.length);
   }, [shelfFilms, ownedItems, libraryArtworkByFilm]);
-  const ratedValues = Object.values(ratings);
-  const personalAverage = ratedValues.length ? ratedValues.reduce((sum, value) => sum + value, 0) / ratedValues.length : 0;
+  const ratedValues = useMemo(() => editionStars(ratings, ownedItems.map((item) => item.id)), [ratings, ownedItems]);
+  const personalAverage = averageOf(ratedValues);
   const collectionValue = useMemo(() => valueCollection(items), [items]);
   const [showSpending, setShowSpending] = useState(false);
   const [shelfTheme, setShelfTheme] = useState<ShelfTheme>("den");
@@ -1116,6 +1126,16 @@ export default function Home() {
         return next;
       }
       return { ...current, [key]: value };
+    });
+  }
+
+  function forgetEditionRatings(ids: string[]) {
+    setRatings((current) => {
+      const keys = ids.map(editionKey).filter((key) => key in current);
+      if (!keys.length) return current;
+      const next = { ...current };
+      for (const key of keys) delete next[key];
+      return next;
     });
   }
 
@@ -1283,7 +1303,7 @@ export default function Home() {
       addedAt: now - index,
     }));
     setItems((current) => [...made, ...current]);
-    const newRatings = rows.filter(({ row }) => row.rating).map(({ row, film }) => [filmKey(film?.title ?? row.title, film?.year ?? row.year), row.rating!] as const);
+    const newRatings = rows.flatMap(({ row }, index) => row.rating && made[index].status === "owned" ? [[editionKey(made[index].id), row.rating] as const] : []);
     if (newRatings.length) setRatings((current) => ({ ...Object.fromEntries(newRatings), ...current }));
     rememberBarcodesLocally(rows.flatMap(({ row }, index) => row.barcode ? [{ code: row.barcode, edition: { title: made[index].title, year: made[index].year, format: made[index].format, packaging: made[index].packaging, edition: made[index].edition, label: made[index].label } }] : []));
     return made.map((item) => item.id);
@@ -1292,11 +1312,13 @@ export default function Home() {
   function undoImport(ids: string[]) {
     const gone = new Set(ids);
     setItems((current) => current.filter((item) => !gone.has(item.id)));
+    forgetEditionRatings(ids);
   }
 
   function deleteItem() {
     if (!editingId) return;
     setItems((current) => current.filter((item) => item.id !== editingId));
+    forgetEditionRatings([editingId]);
     setDeleteOpen(false);
     setEditorOpen(false);
   }
@@ -1305,14 +1327,14 @@ export default function Home() {
     const rows = [...(status === "wanted" ? wantedItems : ownedItems)].sort((a, b) => a.addedAt - b.addedAt);
     if (!rows.length) return;
 
-    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", "My rating", "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
+    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", ...(status === "owned" ? ["Edition rating"] : []), "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
     const values = rows.map((item, index) => [
       index + 1,
       item.title,
       item.year,
       item.director,
       item.genre,
-      ratings[filmKey(item.title, item.year)],
+      ...(status === "owned" ? [ratings[editionKey(item.id)]] : []),
       item.format,
       item.packaging,
       item.edition,
@@ -1524,9 +1546,9 @@ export default function Home() {
         {route.kind === "film" && <FilmDetail
           filmId={route.key}
           items={items}
-          rating={ratings[route.key] || 0}
+          ratingOf={(id) => ratings[editionKey(id)] || 0}
           inTopFour={shelf.includes(route.key)}
-          onRate={(value) => updateRating(route.key, value)}
+          onRate={(id, value) => updateRating(editionKey(id), value)}
           onToggleTopFour={() => toggleShelf(route.key)}
           onBack={leaveRoute}
           onOpenFilm={openFilm}
@@ -1613,7 +1635,7 @@ export default function Home() {
           <div className="profile-stats profile-figures" aria-label="Collection summary">
             <button type="button" onClick={() => changeTab("owned")}><strong>{ownedItems.length}</strong><span>Collected</span></button>
             <button type="button" onClick={() => changeTab("wanted")}><strong>{wantedItems.length}</strong><span>Wanted</span></button>
-            <div title={`${ratedValues.length} rated`}><strong>{personalAverage ? `★${personalAverage.toFixed(1)}` : "—"}</strong><span>Avg rating</span></div>
+            <div title={`${ratedValues.length} editions rated`}><strong>{personalAverage ? `★${personalAverage.toFixed(1)}` : "—"}</strong><span>Edition rating</span></div>
             <button type="button" onClick={openValue}><strong>{collectionValue.totalWorth ? (collectionValue.totalWorth < 1000 ? wholeMoney : compactMoney).format(collectionValue.totalWorth) : "—"}</strong><span>Worth</span></button>
           </div>
 
@@ -1651,7 +1673,7 @@ export default function Home() {
               <div className="home-section-heading"><div><p className="eyebrow">In your collection</p><h2>Recently added</h2></div><button type="button" onClick={() => changeTab("owned")}>View collection</button></div>
               {recentOwned.length ? <div className="recent-grid">{recentOwned.map((item) => {
                 const key = filmKey(item.title, item.year);
-                return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} cover={item.cover} rating={ratings[key] || 0} favourite={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleFavourite={() => toggleShelf(key)} onOpen={() => openFilm(key)} />;
+                return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} cover={item.cover} rating={ratings[editionKey(item.id)] || 0} favourite={shelf.includes(key)} onRate={(value) => updateRating(editionKey(item.id), value)} onToggleFavourite={() => toggleShelf(key)} onOpen={() => openFilm(key)} />;
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
         </div>}
@@ -1753,7 +1775,7 @@ export default function Home() {
                     const matchedArtworkUrl = record.kind === "item" ? libraryArtworkByFilm.get(filmKey(record.item.title, record.item.year)) : undefined;
                     const key = record.kind === "library" ? record.key : filmKey(record.item.title, record.item.year);
                     const accession: AccessionMark = record.kind === "item" && record.item.status === "owned" ? { kind: "acc", number: record.shelfNumber } : { kind: "cat", number: catalogueNumber(key) };
-                    return <FilmCard key={record.key} record={record} view={shownView} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={ratings[key] || 0} inTopFour={shelf.includes(key)} onRate={(value) => updateRating(key, value)} onToggleTopFour={() => toggleShelf(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
+                    return <FilmCard key={record.key} record={record} view={shownView} accession={accession} owned={statuses?.has("owned")} wanted={statuses?.has("wanted")} matchedArtworkUrl={matchedArtworkUrl} rating={record.kind === "item" ? ratings[editionKey(record.item.id)] || 0 : 0} inTopFour={shelf.includes(key)} onRate={(value) => record.kind === "item" && updateRating(editionKey(record.item.id), value)} onToggleTopFour={() => toggleShelf(key)} onOpen={() => record.kind === "item" ? openItemEditor(record.item) : openLibraryEditor(record.film, "owned")} onOpenFilm={() => openFilm(key)} onAdd={(status) => record.kind === "library" && openLibraryEditor(record.film, status)} />;
                   })}
                 </div>}
                 {tab === "library" && pageCount > 1 && (
