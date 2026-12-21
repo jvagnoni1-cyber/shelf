@@ -335,3 +335,12 @@ Do not replace posters with person/director images. Future poster matching shoul
 - A product's brand is used as the label when no known label is named; Roadshow, Madman and Via Vision added to the known labels.
 - **Owner action:** create a free eBay developer keyset (developer.ebay.com → Application Keys → Production) and add `EBAY_CLIENT_ID` (App ID) and `EBAY_CLIENT_SECRET` (Cert ID) as Secrets on the shelf Worker (Cloudflare → Workers & Pages → shelf → Settings → Variables and Secrets). Without them the scanner works as in 12.32.
 - The test module loader (scripts/import-tmdb.mjs `loadModule`) now provides console, btoa, URL, Request, Response and Headers.
+
+## v12.34 — sign-up and first-run polish (friend's UX feedback)
+
+- Sign-up problems now show under the field they belong to (username, email, password), with the field outlined and focused; other problems stay under the button. The username rules ("3 to 20 characters: lower-case letters, numbers and _") and "At least 8 characters" show under their fields from the start.
+- After a successful sign-up the app goes to Home (was: stayed in Settings).
+- **Welcome** (components/welcome.tsx): shown once per device to an account created in the last 3 days (new key `disc-archive:welcome:v1`). Three steps: the bottom bar explained; what Collected, Wanted, Avg rating, Worth and Top ten mean (and that prices and notes are private); Get started (Scan a disc, Add a film by name → Library, Import a list → Settings › Import, Find friends → People, Choose your shelf style → Settings › Shelf appearance). Skip or close any time.
+- Friends' profiles show only the figures they have: Avg rating only with ratings, Worth only when shared (no "—" tiles). Own profile unchanged (its Worth tile leads to the value page).
+- The install bar no longer shows on Settings (it covered the Create account button; Settings has its own install button).
+- Checked with Supabase mocked: field errors, focus, error clearing, taken email, landing on Home, welcome steps and actions, welcome not shown twice, 2-tile friend stats; axe clean.

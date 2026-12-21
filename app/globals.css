@@ -836,7 +836,7 @@ input:focus-visible {
 
 .profile-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(96px, 1fr));
+  grid-template-columns: repeat(var(--stat-cols, 4), minmax(96px, 1fr));
   border-top: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
 }
@@ -1143,7 +1143,7 @@ input:focus-visible {
   .profile-hero { padding: 30px 0 26px; gap: 26px; }
   .profile-hero h1 { font-size: clamp(2.5rem, 13vw, 4.2rem); }
   .profile-hero > div > p:last-child { font-size: .95rem; }
-  .profile-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .profile-stats { grid-template-columns: repeat(var(--stat-cols, 4), minmax(0, 1fr)); }
   .profile-stats div { min-width: 0; padding: 12px 8px; }
   .profile-stats strong { font-size: 1.45rem; }
   .profile-stats span { font-size: .55rem; letter-spacing: .06em; }
@@ -2240,7 +2240,7 @@ body { overflow-x: clip; }
   .profile-figures > button { min-width: 0; padding: 14px 10px 12px; }
   .profile-figures > button strong, .profile-figures > div strong { font-size: 1.35rem; }
   .profile-figures > div { min-width: 0; padding: 14px 10px 12px; }
-  .profile-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .profile-figures { grid-template-columns: repeat(var(--stat-cols, 4), minmax(0, 1fr)); }
 }
 
 /* ==== Accounts and following (v12.20) ==== */
@@ -2654,3 +2654,38 @@ body { overflow-x: clip; }
 .import-what .import-flag { color: var(--gold); font-weight: 700; }
 .import-more { align-self: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; font-size: .86rem; font-weight: 700; }
 .import-actions { position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px; border-top: 1px solid var(--rule); background: var(--paper); }
+
+/* Sign-up problems under their own field (v12.34) */
+.account-panel .field-error, .field-error { margin: 6px 0 0; color: #fca5a5; font-size: .84rem; font-weight: 600; line-height: 1.4; }
+.account-form [aria-invalid="true"] { border-color: #f87171; }
+
+/* ---------------------------------------------------------------- Welcome (v12.34) */
+.welcome-dialog { display: flex; flex-direction: column; gap: 14px; width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: 24px 22px 18px; border-color: var(--rule); background: var(--paper); color: var(--ink); }
+.welcome-mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--signal); color: var(--signal-on); }
+.welcome-mark svg { width: 32px; height: 32px; stroke-width: 1.6; }
+.welcome-title { font: 800 1.6rem/1.1 var(--display); }
+.welcome-lead { margin: -4px 0 0; color: var(--ink-soft); font-size: .95rem; line-height: 1.5; }
+.welcome-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.welcome-list li { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 12px; font-size: .92rem; line-height: 1.4; color: var(--ink-soft); }
+.welcome-list li > svg { justify-self: center; width: 24px; height: 24px; color: var(--ink); stroke-width: 1.6; }
+.welcome-list strong { display: block; color: var(--ink); font-size: .98rem; }
+.welcome-inline { display: inline; width: 16px; height: 16px; vertical-align: -3px; color: var(--ink); }
+.welcome-terms { display: grid; gap: 0; margin: 0; border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; }
+.welcome-terms div { display: grid; grid-template-columns: 112px 1fr; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--rule); }
+.welcome-terms div:first-child { border-top: 0; }
+.welcome-terms dt { display: flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.welcome-terms dt svg { width: 13px; height: 13px; }
+.welcome-terms dd { margin: 0; color: var(--ink-soft); font-size: .9rem; line-height: 1.45; }
+.welcome-note { margin: 0; color: var(--ink-soft); font-size: .84rem; line-height: 1.45; }
+.welcome-actions { display: grid; gap: 8px; }
+.welcome-actions button { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 14px; border: 1px solid var(--rule-strong); border-radius: 14px; background: var(--raised); color: var(--ink); text-align: left; }
+.welcome-actions button:hover, .welcome-actions button:focus-visible { border-color: var(--signal); }
+.welcome-actions svg { flex: none; width: 24px; height: 24px; }
+.welcome-actions strong { display: block; font-size: .96rem; }
+.welcome-actions small { display: block; color: var(--ink-soft); font-size: .82rem; }
+.welcome-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.welcome-dots { display: flex; gap: 6px; margin-right: auto; }
+.welcome-dots span { width: 8px; height: 8px; border-radius: 99px; background: var(--rule-strong); }
+.welcome-dots span.on { width: 22px; background: var(--ink); }
+.welcome-skip { min-height: 44px; padding: 0 10px; color: var(--ink-soft); font-size: .9rem; font-weight: 700; }
+.welcome-skip:hover, .welcome-skip:focus-visible { color: var(--ink); }

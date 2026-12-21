@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Grid3X3, Library, Search, UserCheck, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import type { CSSProperties } from "react";
 import * as cloudApi from "../lib/cloud-client";
 import type { FeedEntry, Profile, PublicEdition, PublicState } from "../lib/cloud-client";
 import { filmKey } from "../lib/film-keys";
@@ -181,11 +182,13 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
           : <FollowButton me={me} target={profile} following={loaded.following} onChange={(value) => setData({ ...loaded, following: value, counts: { ...counts, followers: counts.followers + (value ? 1 : -1) } })} />}
       </section>
 
-      <div className="profile-stats profile-figures" aria-label={`${name}'s collection`}>
+      {/* Only figures this person has: no row of dashes for a rating or worth
+          they haven't given or shared. */}
+      <div className="profile-stats profile-figures" aria-label={`${name}'s collection`} style={{ "--stat-cols": 2 + (average ? 1 : 0) + (profile.show_worth && profile.worth !== null ? 1 : 0) } as CSSProperties}>
         <div><strong>{owned.length}</strong><span>Collected</span></div>
         <div><strong>{wanted.length}</strong><span>Wanted</span></div>
-        <div><strong>{average ? `★${average.toFixed(1)}` : "—"}</strong><span>Avg rating</span></div>
-        <div><strong>{profile.show_worth && profile.worth !== null ? money.format(profile.worth) : "—"}</strong><span>Worth</span></div>
+        {average > 0 && <div><strong>★{average.toFixed(1)}</strong><span>Avg rating</span></div>}
+        {profile.show_worth && profile.worth !== null && <div><strong>{money.format(profile.worth)}</strong><span>Worth</span></div>}
       </div>
 
       {shelf.length > 0 && <section className="home-section profile-favourites">

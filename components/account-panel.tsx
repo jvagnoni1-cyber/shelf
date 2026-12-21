@@ -22,7 +22,17 @@ function since(time: number) {
 }
 
 // Settings > Account: create an account or sign in, then sync status.
-export function AccountPanel({ account, localName }: { account: CloudAccount; localName: string }) {
+type Field = "username" | "email" | "password";
+
+/** Which field a sign-up or sign-in problem belongs under. */
+function fieldOf(message: string): Field | undefined {
+  if (/username/i.test(message)) return "username";
+  if (/already an account with that email|valid email|email address/i.test(message)) return "email";
+  if (/longer password|password of at least|weak password/i.test(message)) return "password";
+  return undefined;
+}
+
+export function AccountPanel({ account, localName, onSignedUp }: { account: CloudAccount; localName: string; onSignedUp?: () => void }) {
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,7 +41,14 @@ export function AccountPanel({ account, localName }: { account: CloudAccount; lo
   const [displayName, setDisplayName] = useState(localName);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldError, setFieldError] = useState<{ field: Field; message: string } | null>(null);
   const [notice, setNotice] = useState("");
+  // A problem goes under its field; anything else under the button.
+  const fail = (message: string) => {
+    const field = fieldOf(message);
+    if (field) { setFieldError({ field, message: message.replace(/^Username:\s*/, "") }); setError(""); } else { setError(message); setFieldError(null); }
+  };
+  const errorFor = (field: Field) => fieldError?.field === field ? fieldError.message : "";
 
   if (!account.configured) {
     return (
@@ -72,12 +89,13 @@ export function AccountPanel({ account, localName }: { account: CloudAccount; lo
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setFieldError(null);
     setNotice("");
     const cleanName = username.trim().toLowerCase();
     if (mode === "signup") {
       const problem = usernameProblem(cleanName);
-      if (problem) { setError(`Username: ${problem}`); return; }
-      if (password.length < 8) { setError("Choose a password of at least 8 characters."); return; }
+      if (problem) { setFieldError({ field: "username", message: problem }); document.getElementById("account-username")?.focus(); return; }
+      if (password.length < 8) { setFieldError({ field: "password", message: "Choose a password of at least 8 characters." }); document.getElementById("account-password")?.focus(); return; }
     }
     setBusy(true);
     try {
@@ -89,11 +107,11 @@ export function AccountPanel({ account, localName }: { account: CloudAccount; lo
       }
       if (mode === "signup") {
         const result = await account.signUp(email.trim(), password, cleanName, displayName.trim());
-        if (result.confirmEmail) { setNotice("Check your email and open the link to confirm your account, then sign in here."); setMode("signin"); }
+        if (result.confirmEmail) { setNotice("Check your email and open the link to confirm your account, then sign in here."); setMode("signin"); } else onSignedUp?.();
       } else await account.signIn(email.trim(), password);
       setPassword("");
     } catch (problem) {
-      setError(friendlyError(problem));
+      fail(friendlyError(problem));
     } finally {
       setBusy(false);
     }
@@ -107,23 +125,28 @@ export function AccountPanel({ account, localName }: { account: CloudAccount; lo
       <form className="account-form" onSubmit={submit}>
         {mode === "signup" && <>
           <div className="form-field"><Label htmlFor="account-name">Name</Label><Input id="account-name" value={displayName} maxLength={40} autoComplete="name" onChange={(event) => setDisplayName(event.target.value)} placeholder="Optional" /></div>
-          <div className="form-field"><Label htmlFor="account-username">Username</Label><Input id="account-username" value={username} maxLength={20} autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={(event) => setUsername(event.target.value.toLowerCase().replace(/\s/g, ""))} aria-describedby="account-username-hint" /><p id="account-username-hint" className="field-hint">Your profile link: shelf/@{username || "name"}. Letters, numbers and _.</p></div>
+          <div className="form-field"><Label htmlFor="account-username">Username</Label><Input id="account-username" value={username} maxLength={20} autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={(event) => { setUsername(event.target.value.toLowerCase().replace(/\s/g, "")); if (fieldError?.field === "username") setFieldError(null); }} aria-invalid={Boolean(errorFor("username"))} aria-describedby={errorFor("username") ? "account-username-error account-username-hint" : "account-username-hint"} />
+            {errorFor("username") && <p id="account-username-error" className="field-error" role="alert">{errorFor("username")}</p>}
+            <p id="account-username-hint" className="field-hint">3 to 20 characters: lower-case letters, numbers and _. Your profile link will be shelf/@{username || "name"}.</p></div>
         </>}
-        <div className="form-field"><Label htmlFor="account-email">Email</Label><Input id="account-email" type="email" value={email} autoComplete="email" autoCapitalize="none" required onChange={(event) => setEmail(event.target.value)} /></div>
+        <div className="form-field"><Label htmlFor="account-email">Email</Label><Input id="account-email" type="email" value={email} autoComplete="email" autoCapitalize="none" required onChange={(event) => { setEmail(event.target.value); if (fieldError?.field === "email") setFieldError(null); }} aria-invalid={Boolean(errorFor("email"))} aria-describedby={errorFor("email") ? "account-email-error" : undefined} />
+          {errorFor("email") && <p id="account-email-error" className="field-error" role="alert">{errorFor("email")}</p>}</div>
         {mode !== "forgot" && <div className="form-field"><Label htmlFor="account-password">Password</Label>
           <div className="account-password">
-            <Input id="account-password" type={showPassword ? "text" : "password"} value={password} minLength={mode === "signup" ? 8 : undefined} autoComplete={mode === "signup" ? "new-password" : "current-password"} required onChange={(event) => setPassword(event.target.value)} />
+            <Input id="account-password" type={showPassword ? "text" : "password"} value={password} minLength={mode === "signup" ? 8 : undefined} autoComplete={mode === "signup" ? "new-password" : "current-password"} required onChange={(event) => { setPassword(event.target.value); if (fieldError?.field === "password") setFieldError(null); }} aria-invalid={Boolean(errorFor("password"))} aria-describedby={[errorFor("password") ? "account-password-error" : "", mode === "signup" ? "account-password-hint" : ""].filter(Boolean).join(" ") || undefined} />
             <button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</button>
           </div>
-          {mode === "signin" && <button type="button" className="account-forgot" onClick={() => { setMode("forgot"); setError(""); setNotice(""); }}>Forgot password?</button>}
+          {errorFor("password") && <p id="account-password-error" className="field-error" role="alert">{errorFor("password")}</p>}
+          {mode === "signup" && <p id="account-password-hint" className="field-hint">At least 8 characters.</p>}
+          {mode === "signin" && <button type="button" className="account-forgot" onClick={() => { setMode("forgot"); setError(""); setFieldError(null); setNotice(""); }}>Forgot password?</button>}
         </div>}
         {error && <p className="account-error" role="alert">{error}</p>}
         {notice && <p className="account-notice" role="status">{notice}</p>}
         <Button type="submit" disabled={busy}>{busy ? "One moment…" : mode === "signup" ? "Create account" : mode === "forgot" ? "Send reset link" : "Sign in"}</Button>
       </form>
       {mode === "forgot"
-        ? <p className="account-switch">Remembered it? <button type="button" onClick={() => { setMode("signin"); setError(""); }}>Back to sign in</button></p>
-        : <p className="account-switch">{mode === "signup" ? "Already have an account?" : "New to Shelf?"} <button type="button" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setError(""); }}>{mode === "signup" ? "Sign in" : "Create an account"}</button></p>}
+        ? <p className="account-switch">Remembered it? <button type="button" onClick={() => { setMode("signin"); setError(""); setFieldError(null); }}>Back to sign in</button></p>
+        : <p className="account-switch">{mode === "signup" ? "Already have an account?" : "New to Shelf?"} <button type="button" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setError(""); setFieldError(null); }}>{mode === "signup" ? "Sign in" : "Create an account"}</button></p>}
     </section>
   );
 }

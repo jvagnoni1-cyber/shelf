@@ -67,6 +67,7 @@ import { moviePosterDbSearchUrl } from "../lib/poster-search";
 import { BarcodeScanner, type ScanChoice } from "../components/barcode-scanner";
 import { rememberBarcode, rememberBarcodesLocally } from "../lib/barcode";
 import { CsvImport, type PlannedRow } from "../components/csv-import";
+import { markWelcomeSeen, Welcome, welcomeSeen, type WelcomeAction } from "../components/welcome";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
@@ -185,7 +186,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.33";
+const APP_VERSION = "12.34";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -664,6 +665,12 @@ export default function Home() {
   function openSettings() {
     window.location.hash = "/settings";
     window.scrollTo({ top: 0 });
+  }
+
+  /** Settings, scrolled to one of its panels (by its heading's id). */
+  function openSettingsAt(headingId: string) {
+    openSettings();
+    window.setTimeout(() => document.getElementById(headingId)?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
   }
   function openPerson(slug: string) {
     window.location.hash = `/person/${encodeURIComponent(slug)}`;
@@ -1392,6 +1399,27 @@ export default function Home() {
   }, []);
   const account = useCloudAccount({ hydrated, items, setItems, state: cloudState, applyState: applyCloudState, worth: collectionValue.totalWorth });
   const me = account.user?.id ?? "";
+
+  // A new account sees the welcome once on this device, on Home.
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const newUser = account.user && Date.now() - new Date(account.user.created_at).getTime() < 3 * 86400000 ? account.user.id : "";
+  /* eslint-disable react-hooks/set-state-in-effect -- opens once when a new account first appears */
+  useEffect(() => {
+    if (!newUser || welcomeSeen(newUser)) return;
+    markWelcomeSeen(newUser);
+    if (window.location.hash.startsWith("#/settings")) changeTab("home");
+    setWelcomeOpen(true);
+  }, [newUser]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  function welcomeAction(action: WelcomeAction) {
+    setWelcomeOpen(false);
+    if (action === "scan") openScanner();
+    else if (action === "add") changeTab("library");
+    else if (action === "import") openSettingsAt("settings-import");
+    else if (action === "friends") openPeople();
+    else openSettingsAt("settings-appearance");
+  }
   // The account's name is the profile name once signed in.
   const accountName = account.profile?.display_name ?? "";
   const accountSave = account.saveProfile;
@@ -1533,7 +1561,7 @@ export default function Home() {
           <DetailBack onBack={leaveRoute} />
           <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
           {storageError && <p role="alert" className="data-warning">{storageError}</p>}
-          <AccountPanel account={account} localName={profileName} />
+          <AccountPanel account={account} localName={profileName} onSignedUp={() => changeTab("home")} />
           <ShelfAppearance design={spineDesign} onChange={chooseSpineDesign} films={appearanceFilms} />
           <section className="settings-panel" aria-labelledby="settings-app">
             <div><h2 id="settings-app">App</h2><p>Install Shelf on this device, or update it to the latest version. Updating never removes your collection.</p></div>
@@ -1745,7 +1773,8 @@ export default function Home() {
         </>}
       </main>
 
-      <InstallBanner hidden={editorOpen || scanOpen} />
+      <InstallBanner hidden={editorOpen || scanOpen || welcomeOpen || route.kind === "settings"} />
+      <Welcome open={welcomeOpen} name={account.profile?.display_name || account.profile?.username || ""} onClose={() => setWelcomeOpen(false)} onAction={welcomeAction} />
 
       <nav className="mobile-bottom-nav" aria-label="Primary navigation">
         <button type="button" className={navTab === "home" ? "active" : ""} aria-current={navTab === "home" ? "page" : undefined} onClick={() => changeTab("home")}><HomeIcon /><span>Home</span></button>
