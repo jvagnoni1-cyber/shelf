@@ -74,6 +74,24 @@ export async function lookUp(raw: string): Promise<BarcodeResult | null> {
   return { code, status: "found", source: "database", edition: found.edition, productName: found.name };
 }
 
+/** Barcodes from an imported spreadsheet: this device only (they were not
+ * confirmed one by one, so they are not shared). */
+export function rememberBarcodesLocally(entries: { code: string; edition: ScannedEdition }[]) {
+  if (!entries.length) return;
+  try {
+    const memory = readMemory();
+    for (const { code, edition } of entries) {
+      const clean = cleanEdition(edition);
+      if (clean) { delete memory[code]; memory[code] = clean; }
+    }
+    const keys = Object.keys(memory);
+    for (const old of keys.slice(0, Math.max(0, keys.length - MEMORY_LIMIT))) delete memory[old];
+    localStorage.setItem(MEMORY_KEY, JSON.stringify(memory));
+  } catch {
+    // Storage full: the import still worked.
+  }
+}
+
 /** Called when the person saves an edition they scanned. */
 export async function rememberBarcode(code: string, edition: ScannedEdition, share: boolean) {
   const clean = cleanEdition(edition);

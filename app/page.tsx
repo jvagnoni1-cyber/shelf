@@ -65,7 +65,8 @@ import { useCloudAccount } from "../lib/use-cloud-account";
 import type { StateRow } from "../lib/cloud-sync";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 import { BarcodeScanner, type ScanChoice } from "../components/barcode-scanner";
-import { rememberBarcode } from "../lib/barcode";
+import { rememberBarcode, rememberBarcodesLocally } from "../lib/barcode";
+import { CsvImport, type PlannedRow } from "../components/csv-import";
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
@@ -184,7 +185,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.31";
+const APP_VERSION = "12.32";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
@@ -1246,6 +1247,46 @@ export default function Home() {
     setEditorOpen(false);
   }
 
+  function importRows(rows: PlannedRow<FilmReference>[]) {
+    const now = Date.now();
+    const made: DiscItem[] = rows.map(({ row, film, status }, index) => ({
+      id: crypto.randomUUID(),
+      status,
+      title: film?.title ?? row.title,
+      year: film?.year ?? row.year,
+      director: film?.director ?? row.director,
+      genre: film?.genre ?? row.genre,
+      format: FORMATS.includes(row.format) ? row.format : "Blu-ray",
+      packaging: PACKAGINGS.includes(row.packaging) ? row.packaging : "Standard",
+      edition: row.edition,
+      region: row.region,
+      price: row.price,
+      value: status === "owned" ? row.value : undefined,
+      condition: status === "owned" ? row.condition : undefined,
+      source: status === "owned" && row.source ? row.source : undefined,
+      date: status === "owned" ? row.date : "",
+      notes: row.notes,
+      artworkUrl: "",
+      label: row.label,
+      pressingYear: row.pressingYear,
+      country: row.country,
+      discCount: row.discs,
+      extras: row.extras,
+      // Keeps the file's order when sorted by date added.
+      addedAt: now - index,
+    }));
+    setItems((current) => [...made, ...current]);
+    const newRatings = rows.filter(({ row }) => row.rating).map(({ row, film }) => [filmKey(film?.title ?? row.title, film?.year ?? row.year), row.rating!] as const);
+    if (newRatings.length) setRatings((current) => ({ ...Object.fromEntries(newRatings), ...current }));
+    rememberBarcodesLocally(rows.flatMap(({ row }, index) => row.barcode ? [{ code: row.barcode, edition: { title: made[index].title, year: made[index].year, format: made[index].format, packaging: made[index].packaging, edition: made[index].edition, label: made[index].label } }] : []));
+    return made.map((item) => item.id);
+  }
+
+  function undoImport(ids: string[]) {
+    const gone = new Set(ids);
+    setItems((current) => current.filter((item) => !gone.has(item.id)));
+  }
+
   function deleteItem() {
     if (!editingId) return;
     setItems((current) => current.filter((item) => item.id !== editingId));
@@ -1505,6 +1546,17 @@ export default function Home() {
             <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
             <p className="results-note">Backup includes both lists, editions, ratings, your shelf, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
             {backupMessage && <p role="status">{backupMessage}</p>}
+          </section>
+          <section className="settings-panel" aria-labelledby="settings-import">
+            <div><h2 id="settings-import">Import</h2><p>Add a whole list of films at once from a spreadsheet (CSV).</p></div>
+            <CsvImport
+              films={FILM_LIBRARY}
+              existing={items}
+              disabled={!hydrated || Boolean(storageError)}
+              onImport={importRows}
+              onUndo={undoImport}
+              renderCover={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
+            />
           </section>
           <section className="settings-panel" aria-labelledby="settings-export">
             <div><h2 id="settings-export">Export</h2><p>Spreadsheet files (CSV) of your lists, for Excel, Numbers or Google Sheets.</p></div>

@@ -64,8 +64,11 @@ export function filmOfProduct(name: string): { title: string; year?: number } {
       if (found && !year) year = Number(found[1]);
       return " ";
     })
-    // Everything from the first format, label or edition word onward.
-    .replace(/\s*(?:[-–:|,/+]\s*)?\b(4K|UHD|Ultra ?HD|Blu-?ray|BD|DVD|3D|Steel ?book|Digi ?book|Limited|Collector'?s|Special Edition|Deluxe|Region|Widescreen|Full ?screen|Import|Digital|NEW|Sealed|Box ?Set|Criterion Collection|\d+(?:st|nd|rd|th) Anniversary|Anniversary Edition|Director'?s Cut|Extended (?:Cut|Edition))\b.*$/i, "")
+    // Everything from the first format, label or edition word onward. Words
+    // that also appear in film names ("The New World", "Limited Partnership")
+    // count only after a separator: "Alien - Limited Edition".
+    .replace(/\s*(?:[-–:|,/+]\s*)?\b(4K|UHD|Ultra ?HD|Blu-?ray|BD|DVD|3D|Steel ?book|Digi ?book|Collector'?s Edition|Special Edition|Limited Edition|Widescreen|Full ?screen|Box ?Set|Criterion Collection|\d+(?:st|nd|rd|th) Anniversary|Anniversary Edition|Director'?s Cut|Extended (?:Cut|Edition))\b.*$/i, "")
+    .replace(/\s*[-–:|,/+]\s*(Limited|Deluxe|Region\b|Import|Digital|NEW|Sealed)\b.*$/i, "")
     .replace(/[\s\-–:|,/+]+$/, "")
     .trim();
   if (!title) title = name.trim();

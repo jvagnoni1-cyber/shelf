@@ -2625,3 +2625,32 @@ body { overflow-x: clip; }
 /* Forgot password (v12.31) */
 .account-forgot { justify-self: end; align-self: flex-end; margin-top: 6px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink-soft); font-size: .84rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .account-forgot:hover, .account-forgot:focus-visible { color: var(--ink); }
+
+/* ---------------------------------------------------------------- CSV import (v12.32) */
+.import-problem { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--danger-tint); color: var(--ink); font-size: .88rem; line-height: 1.45; }
+.import-problem svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--danger); }
+.import-done { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--signal-tint); font-size: .9rem; }
+.import-done svg { width: 18px; height: 18px; }
+.import-undo { margin-left: 4px; padding: 4px 2px; border: 0; background: none; color: var(--ink); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.import-dialog { display: flex; flex-direction: column; gap: 14px; width: min(560px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; border-color: var(--rule); background: var(--paper); color: var(--ink); }
+.import-head [data-slot="dialog-title"] { font: 800 1.4rem/1.1 var(--display); }
+.import-head [data-slot="dialog-description"] { color: var(--ink-soft); line-height: 1.5; overflow-wrap: anywhere; }
+.import-columns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .84rem; color: var(--ink-soft); }
+.import-columns ul { display: contents; list-style: none; }
+.import-columns li { padding: 2px 9px; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink); font-weight: 700; }
+.import-where { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.import-where legend { width: 100%; margin-bottom: 8px; font-size: .84rem; font-weight: 800; }
+.import-where label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; font-size: .9rem; font-weight: 700; cursor: pointer; }
+.import-where label.selected { border-color: var(--signal); background: var(--signal-tint); }
+.import-where input { accent-color: var(--signal); }
+.import-summary { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--raised); list-style: none; font-size: .9rem; line-height: 1.45; }
+.import-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.import-list li { display: flex; align-items: center; gap: 12px; padding: 6px 4px; border-bottom: 1px solid var(--rule); }
+.import-cover { flex: none; width: 32px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 4px; background: var(--muted); }
+.import-cover > * { width: 100%; height: 100%; }
+.import-what { min-width: 0; }
+.import-what strong { display: block; font-size: .92rem; overflow-wrap: anywhere; }
+.import-what small { display: block; color: var(--ink-soft); font-size: .78rem; }
+.import-what .import-flag { color: var(--gold); font-weight: 700; }
+.import-more { align-self: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; font-size: .86rem; font-weight: 700; }
+.import-actions { position: sticky; bottom: -24px; margin: 0 -24px -24px; padding: 14px 24px; border-top: 1px solid var(--rule); background: var(--paper); }

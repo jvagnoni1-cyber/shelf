@@ -318,3 +318,11 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Sign-up confirmation emails now link back to this address (`emailRedirectTo`), not to Supabase's Site URL.
 - **Owner action (Supabase dashboard → Authentication → URL Configuration):** set Site URL to the current Shelf address and add `https://<current address>/**` to Redirect URLs. Supabase only sends people back to listed addresses; anything else falls back to the Site URL.
 - Checked with Supabase mocked (no real emails): request, landing, new password saved and signed in, expired link.
+
+## v12.32 — bulk import from CSV
+
+- Settings → **Import**: "Import from CSV" and "Download a template". Choosing a file opens a preview: columns found, Collection or Wantlist, a summary (matched to the library / not in the library, added as written / already on your shelf, skipped / repeated in the file, added once) and the list. Import adds everything at once; **Undo** stays until the next import.
+- `lib/csv-import.ts` (pure): `parseCsv` (quotes, line breaks in quotes, BOM; comma, semicolon or tab), `detectColumns` (headings from Shelf's own export, CLZ, Blu-ray.com, Letterboxd and plain lists; no headings = titles in column 1, years in column 2), `rowsFromCsv` (format/packaging words, money in any form, dates day-first when unsure, ratings out of 5/10/100, barcodes, status column), `planImport` (library match by title then year; no year = first film of that name in the library, flagged; duplicates skipped against the shelf and within the file, keeping the fuller row). Up to 5,000 rows a file; .xlsx/.numbers files get "save as CSV" help.
+- Matched rows take the library's title, year, director and genre. Ratings fill only films without one. Barcodes in the file are remembered on this device for scanning (not shared).
+- `filmOfProduct` (barcode-match.ts) no longer cuts titles at ordinary words (New, Limited, Digital, Import…) unless they follow a separator.
+- Checked: tests (80), 42-row file (matching, prices, dates, re-import all skipped, Undo), 5,000-row file (preview 0.13 s, import 0.4 s), axe clean.

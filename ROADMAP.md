@@ -49,6 +49,7 @@ offline. Do this first, then the social features one at a time.
   the wantlist, and later an alert when eBay prices drop below it.
 - **Spending over time**: by month and year from purchase dates, inside the
   private Spending section (hidden unless switched on, as since v12.15).
+- **CSV import**: shipped in v12.32.
 - **Barcode scanning**: shipped in v12.28 (camera or typed number; your
   scans, then shared scans, then UPCitemdb's free lookup). Later: a bigger
   lookup source (UPCitemdb paid key, or eBay's catalogue by GTIN) for
