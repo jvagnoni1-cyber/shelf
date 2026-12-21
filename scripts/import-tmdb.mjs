@@ -53,7 +53,7 @@ export function loadModule(file, cache = new Map()) {
     if (spec.endsWith(".json")) return JSON.parse(fs.readFileSync(target, "utf8"));
     return loadModule(target.endsWith(".ts") ? target : `${target}.ts`, cache);
   };
-  vm.runInNewContext(js, { exports: mod.exports, module: mod, require: req, crypto: globalThis.crypto, TextEncoder });
+  vm.runInNewContext(js, { exports: mod.exports, module: mod, require: req, crypto: globalThis.crypto, TextEncoder, console, btoa, URL, URLSearchParams, Request, Response, Headers });
   return mod.exports;
 }
 

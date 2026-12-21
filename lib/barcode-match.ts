@@ -48,7 +48,8 @@ export function editionFromProduct(name: string, brand = ""): ScannedEdition {
             : "Standard";
   const boxed = /box ?set|\btrilogy\b|complete (series|collection)|\d+[- ]film collection/i.test(text);
   const edition = name.match(/\b((?:\d+(?:st|nd|rd|th) )?Anniversary(?: Edition)?|Director'?s Cut|Extended (?:Cut|Edition)|Special Edition|Ultimate (?:Cut|Edition)|Theatrical Cut|Criterion Collection)\b/i)?.[1] ?? "";
-  const label = labelOf(text) ?? "";
+  // A known label in the name, else the brand the shop gave.
+  const label = labelOf(text) ?? brand.trim().slice(0, 120);
   const film = filmOfProduct(name);
   return { ...film, format: boxed && format !== "4K UHD" ? "Box Set" : format || "Blu-ray", packaging, edition, label };
 }
@@ -109,4 +110,41 @@ export function matchLibraryFilm<T extends LibraryFilm>(found: { title: string; 
   });
   const sure = exact.length > 0 && (exact.length === 1 || Boolean(found.year && ranked[0].year === found.year));
   return sure ? { best: ranked[0], others: ranked.slice(1, 6) } : { others: ranked.slice(0, 6) };
+}
+
+// Shop listings start and end with noise: "BRAND NEW Dune Part Two 4K UHD
+// Region B FREE POST". Leading noise goes; trailing noise goes with the
+// format words in filmOfProduct.
+const LISTING_PREFIX = /^(?:(?:brand[ -]new|new|sealed|rare|oop|aus(?:tralian)?|genuine|like new|ex[- ]?rental|\*+|-+)[\s:!*-]*)+/i;
+
+/** One product name from many shop listings for the same barcode: the film
+ * most listings agree on, with the format and packaging most of them name.
+ * Structured details (eBay item specifics) win when sellers gave them. */
+export function nameFromListings(titles: string[], details: { title?: string; format?: string; year?: string; label?: string } = {}): { name: string; brand: string } | null {
+  const films = new Map<string, { count: number; title: string }>();
+  const formats = new Map<string, number>();
+  const packagings = new Map<string, number>();
+  for (const raw of titles) {
+    const title = raw.replace(LISTING_PREFIX, "").trim();
+    if (!title) continue;
+    const edition = editionFromProduct(title);
+    const film = edition.title.replace(/\s+(region|aus|au|pal|ntsc)\b.*$/i, "").trim();
+    const key = normaliseTitle(film);
+    if (key.length < 1) continue;
+    const entry = films.get(key);
+    // Keep the best-written form: the most capitals and punctuation usually
+    // means the proper title ("Dune: Part Two" over "dune part two").
+    if (entry) { entry.count += 1; if (/[:']/.test(film) && !/[:']/.test(entry.title)) entry.title = film; } else films.set(key, { count: 1, title: film });
+    if (/4k|uhd|ultra ?hd|blu-?ray|\bdvd\b|\b3d\b/i.test(title)) formats.set(edition.format, (formats.get(edition.format) ?? 0) + 1);
+    if (edition.packaging !== "Standard") packagings.set(edition.packaging, (packagings.get(edition.packaging) ?? 0) + 1);
+  }
+  const top = <K,>(map: Map<K, number>) => [...map.entries()].sort((a, b) => b[1] - a[1])[0];
+  const film = details.title?.trim() || [...films.values()].sort((a, b) => b.count - a.count)[0]?.title;
+  if (!film) return null;
+  const format = details.format?.trim() || top(formats)?.[0] || "";
+  // Packaging only when at least half the listings say so.
+  const packaging = top(packagings);
+  const packed = packaging && packaging[1] * 2 >= titles.length ? packaging[0] : "";
+  const year = details.year?.match(/\b(18|19|20)\d{2}\b/)?.[0];
+  return { name: [film, year ? `(${year})` : "", format, packed].filter(Boolean).join(" ").slice(0, 300), brand: (details.label ?? "").trim().slice(0, 120) };
 }

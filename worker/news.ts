@@ -84,7 +84,7 @@ export function parseFeed(xml: string): FeedEntry[] {
 // ---- Classifying headlines --------------------------------------------------
 
 // Labels and studios worth naming on a card; the first one mentioned wins.
-const LABELS = ["Criterion", "Arrow", "Kino Lorber", "Imprint", "Umbrella", "88 Films", "Eureka", "Masters of Cinema", "Second Sight", "Vinegar Syndrome", "Shout! Factory", "Scream Factory", "Shout", "Radiance", "Indicator", "Powerhouse", "Severin", "Blue Underground", "Synapse", "Studiocanal", "BFI", "Janus", "Rialto", "Hammer", "Fun City", "Deaf Crocodile", "Cinema Guild", "Film Movement", "Grasshopper", "Screenbound", "MVD", "Warner", "Universal", "Paramount", "Sony", "Disney", "Lionsgate", "A24", "Neon"];
+const LABELS = ["Criterion", "Arrow", "Kino Lorber", "Imprint", "Umbrella", "88 Films", "Eureka", "Masters of Cinema", "Second Sight", "Vinegar Syndrome", "Shout! Factory", "Scream Factory", "Shout", "Radiance", "Indicator", "Powerhouse", "Severin", "Blue Underground", "Synapse", "Studiocanal", "BFI", "Janus", "Rialto", "Hammer", "Roadshow", "Madman", "Via Vision", "Fun City", "Deaf Crocodile", "Cinema Guild", "Film Movement", "Grasshopper", "Screenbound", "MVD", "Warner", "Universal", "Paramount", "Sony", "Disney", "Lionsgate", "A24", "Neon"];
 
 export function labelOf(text: string) {
   let best: { name: string; at: number } | null = null;

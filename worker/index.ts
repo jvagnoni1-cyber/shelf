@@ -27,7 +27,7 @@ const worker = {
     const waitUntil = (promise: Promise<unknown>) => (context as { waitUntil?: (p: Promise<unknown>) => void } | undefined)?.waitUntil?.(promise);
     const response = path === "/api/logo" ? await handleLogo(request, env as { TMDB_API_KEY?: string } | undefined, waitUntil)
       : path === "/api/news" ? await handleNews(request, waitUntil)
-      : path === "/api/barcode" ? await handleBarcode(request, waitUntil)
+      : path === "/api/barcode" ? await handleBarcode(request, env as { EBAY_CLIENT_ID?: string; EBAY_CLIENT_SECRET?: string } | undefined, waitUntil)
       : await handler.fetch(request, env, context);
     // Redirects and "not modified" replies pass through untouched.
     if (response.status === 101 || response.status === 304) return response;

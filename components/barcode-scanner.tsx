@@ -44,18 +44,23 @@ async function wasmDetector(): Promise<Detector> {
   const zxing = await wasmReady;
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
+  let tick = 0;
   return {
     detect: async (video) => {
       if (!context || !video.videoWidth) return [];
-      // The middle band of the picture, where the guide box is, at a size the
-      // decoder handles quickly.
       const width = video.videoWidth, height = video.videoHeight;
-      const bandHeight = Math.round(height * 0.5);
-      const scale = Math.min(1, 960 / width);
+      // Alternate between the middle band at full detail (a barcode held
+      // level) and the whole picture (a barcode printed sideways on the
+      // case, or held at an angle), which the decoder also tries rotated.
+      tick += 1;
+      const band = tick % 2 === 1;
+      const top = band ? Math.round(height * 0.25) : 0;
+      const sourceHeight = band ? Math.round(height * 0.5) : height;
+      const scale = Math.min(1, (band ? 1280 : 1080) / Math.max(width, sourceHeight));
       canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(bandHeight * scale);
-      context.drawImage(video, 0, Math.round((height - bandHeight) / 2), width, bandHeight, 0, 0, canvas.width, canvas.height);
-      const results = await zxing.readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), { formats: ["EANUPC"], tryHarder: true, maxNumberOfSymbols: 1 });
+      canvas.height = Math.round(sourceHeight * scale);
+      context.drawImage(video, 0, top, width, sourceHeight, 0, 0, canvas.width, canvas.height);
+      const results = await zxing.readBarcodes(context.getImageData(0, 0, canvas.width, canvas.height), { formats: ["EANUPC"], tryHarder: true, tryRotate: true, maxNumberOfSymbols: 1 });
       return results.filter((result) => result.isValid).map((result) => result.text);
     },
   };

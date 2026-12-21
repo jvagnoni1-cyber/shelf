@@ -69,3 +69,50 @@ test("the Worker picks the disc from a lookup and copes with a busy database", a
   await worker.lookupBarcode("0883929029723", async (url) => { asked = String(url); return new Response("{}", { status: 200 }); });
   assert.match(asked, /upc=883929029723$/, "UPC-A codes are asked for by their 12 digits");
 });
+
+test("eBay listings for one barcode become one product name", () => {
+  const titles = [
+    "BRAND NEW Dune Part Two 4K UHD + Blu-ray Steelbook Region B FREE POST",
+    "Dune: Part Two (4K Ultra HD, Steelbook) AUS",
+    "Dune Part Two 4K Blu-ray Steelbook *SEALED*",
+    "dune part two 4k",
+  ];
+  const named = plain(match.nameFromListings(titles));
+  assert.equal(named.name, "Dune: Part Two 4K UHD Steelbook");
+  const edition = plain(match.editionFromProduct(named.name, named.brand));
+  assert.equal(edition.title, "Dune: Part Two");
+  assert.equal(edition.format, "4K UHD");
+  assert.equal(edition.packaging, "Steelbook");
+  const specifics = plain(match.nameFromListings(["The Castle DVD Australian Classic"], { title: "The Castle", format: "DVD", year: "1997", label: "Roadshow" }));
+  assert.deepEqual(specifics, { name: "The Castle (1997) DVD", brand: "Roadshow" });
+  const castle = plain(match.editionFromProduct(specifics.name, specifics.brand));
+  assert.deepEqual([castle.title, castle.year, castle.format, castle.label], ["The Castle", 1997, "DVD", "Roadshow"]);
+  assert.equal(match.nameFromListings([]), null);
+});
+
+test("the Worker asks eBay Australia first, then UPCitemdb", async () => {
+  const asked = [];
+  const ebaySearch = { itemSummaries: [{ title: "Mad Max Fury Road Blu-ray Region B", categories: [{ categoryName: "DVDs & Blu-ray Discs" }] }, { title: "Mad Max: Fury Road (Blu-ray, 2015)", categories: [{ categoryName: "DVDs & Blu-ray Discs" }] }, { title: "Mad Max Fury Road Soundtrack CD", categories: [{ categoryName: "Music CDs" }] }],
+    refinement: { aspectDistributions: [{ localizedAspectName: "Movie/TV Title", aspectValueDistributions: [{ localizedAspectValue: "Mad Max: Fury Road", matchCount: 2 }] }, { localizedAspectName: "Studio", aspectValueDistributions: [{ localizedAspectValue: "Unbranded", matchCount: 5 }, { localizedAspectValue: "Roadshow", matchCount: 2 }] }] } };
+  const fetcher = async (url, init = {}) => {
+    asked.push(String(url));
+    if (String(url).includes("oauth2/token")) return new Response(JSON.stringify({ access_token: "t", expires_in: 7200 }), { status: 200 });
+    if (String(url).includes("api.ebay.com/buy")) {
+      assert.equal(init.headers["x-ebay-c-marketplace-id"], "EBAY_AU");
+      return new Response(JSON.stringify(String(url).includes("9300000000002") ? { total: 0 } : ebaySearch), { status: 200 });
+    }
+    return new Response(JSON.stringify({ code: "OK", items: [{ title: "Imported Thing [DVD]", category: "Media" }] }), { status: 200 });
+  };
+  const env = { EBAY_CLIENT_ID: "id", EBAY_CLIENT_SECRET: "secret" };
+  const found = plain(await worker.findBarcode("9317731143458", env, fetcher));
+  assert.equal(found.name, "Mad Max: Fury Road Blu-ray");
+  assert.equal(found.brand, "Roadshow", "Unbranded is ignored");
+  assert.ok(!asked.some((url) => url.includes("upcitemdb")), "UPCitemdb is not needed");
+  const fallback = plain(await worker.findBarcode("9300000000002", env, fetcher));
+  assert.equal(fallback.name, "Imported Thing [DVD]", "eBay has none: UPCitemdb answers");
+  asked.length = 0;
+  await worker.findBarcode("9317731143458", {}, fetcher);
+  assert.ok(asked.every((url) => url.includes("upcitemdb")), "without eBay keys only UPCitemdb is asked");
+  const busy = async () => new Response("{}", { status: 429 });
+  assert.equal(await worker.findBarcode("9317731143458", {}, busy), null);
+});

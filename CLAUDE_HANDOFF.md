@@ -326,3 +326,12 @@ Do not replace posters with person/director images. Future poster matching shoul
 - Matched rows take the library's title, year, director and genre. Ratings fill only films without one. Barcodes in the file are remembered on this device for scanning (not shared).
 - `filmOfProduct` (barcode-match.ts) no longer cuts titles at ordinary words (New, Limited, Digital, Import…) unless they follow a separator.
 - Checked: tests (80), 42-row file (matching, prices, dates, re-import all skipped, Undo), 5,000-row file (preview 0.13 s, import 0.4 s), axe clean.
+
+## v12.33 — barcodes: sideways cases and Australian releases
+
+- Owner: scanning works "probably 50/50"; wants most Australian discs to work.
+- Reading: the bundled decoder (iPhone and other browsers without `BarcodeDetector`) only looked at a level band across the middle, so barcodes printed sideways never read (confirmed with a fake camera: old code never read a rotated EAN-13; new code reads level, sideways and tilted in ~1.8 s). It now alternates the middle band and the whole frame with `tryRotate`.
+- Lookup: `worker/barcode.ts` asks **eBay Australia** first (Browse API `item_summary/search?gtin=`, marketplace `EBAY_AU`, client-credentials token cached in the isolate) when the Worker secrets `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` exist. Item specifics (Movie/TV Title, Format, Release Year, Studio) win; otherwise `nameFromListings` (lib/barcode-match.ts) votes across listing titles, dropping seller noise ("BRAND NEW", "Region B", "FREE POST") and non-disc categories. Then UPCitemdb as before. Edge cache key is now `barcode/v2/<code>` so old misses don't hide eBay answers.
+- A product's brand is used as the label when no known label is named; Roadshow, Madman and Via Vision added to the known labels.
+- **Owner action:** create a free eBay developer keyset (developer.ebay.com → Application Keys → Production) and add `EBAY_CLIENT_ID` (App ID) and `EBAY_CLIENT_SECRET` (Cert ID) as Secrets on the shelf Worker (Cloudflare → Workers & Pages → shelf → Settings → Variables and Secrets). Without them the scanner works as in 12.32.
+- The test module loader (scripts/import-tmdb.mjs `loadModule`) now provides console, btoa, URL, Request, Response and Headers.
