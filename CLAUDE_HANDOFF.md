@@ -403,3 +403,9 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - Until the owner runs that SQL, the setting says links aren't switched on and visitors see "This shelf isn't shared"; nothing else is affected (`share_link` is deliberately not in `PROFILE_COLUMNS`).
 - The public page shows the owner's cabinet: `DisplayShelf` with `ownerName` and no edit handlers.
 - Owner still to run in Supabase: `barcodes.sql`, `grades.sql`, `share-link.sql`.
+
+## v12.42 — cabinets rendered in 3D, with a light switch
+
+- The CSS-drawn cabinets are gone. Each style is a Blender model (`scripts/cabinet/render.py`, setup in its docstring) rendered light on and light off, wide and phone, and packed by `scripts/cabinet/pack.py` into `public/cabinets/*.webp` (16 files). `.shelf-cab.on` fades over `.shelf-cab.off`. `SIZES` in the script and `--cab-h`/`--cab-plank` in the CSS must match.
+- "Cabinet light" is `BookendSettings.light` (stored, synced and shown to visitors with the bookends; missing means on). A visitor can flip it for their own visit only (`DisplayShelf` without `onLight`).
+- Light off dims the row, drops the highlight on each case and the glow on the wall. The picture to share uses the same renders and the switch's setting.

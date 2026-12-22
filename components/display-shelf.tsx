@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Film, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Film, Lightbulb, LightbulbOff, Plus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BookendArt, DEFAULT_BOOKENDS, type BookendSettings } from "./bookends";
 import { DEFAULT_SPINE_DESIGN, MovieSpine, type SpineDesign } from "./movie-spine";
@@ -102,6 +102,7 @@ export function DisplayShelf({
   onRemove,
   onMove,
   onBrowse,
+  onLight,
   renderCover,
   bookends = DEFAULT_BOOKENDS,
   design = DEFAULT_SPINE_DESIGN,
@@ -116,6 +117,9 @@ export function DisplayShelf({
   onRemove?: (key: string) => void;
   onMove?: (key: string, direction: -1 | 1) => void;
   onBrowse?: () => void;
+  // Saves the light switch. Without it (someone else's shelf) the switch works
+  // for this visit only.
+  onLight?: (on: boolean) => void;
   renderCover: (book: ShelfBook) => ReactNode;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -154,13 +158,16 @@ export function DisplayShelf({
     return () => window.removeEventListener("resize", place);
   }, [openKey, books]);
 
+  const [visitorLight, setVisitorLight] = useState<boolean | null>(null);
+  const lit = onLight ? bookends.light : visitorLight ?? bookends.light;
   const canAdd = Boolean(onBrowse) && books.length < SHELF_LIMIT;
   const slots = books.length + (canAdd ? 1 : 0);
 
   return (
     <div className="display-shelf">
-      <div className={`shelf-unit${openBook ? " has-open" : ""}`} ref={unitRef} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
-        <span className="shelf-lamp" aria-hidden="true" />
+      <div className={`shelf-unit${openBook ? " has-open" : ""}`} ref={unitRef} data-light={lit ? "on" : "off"} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
+        <span className="shelf-cab off" aria-hidden="true" />
+        <span className="shelf-cab on" aria-hidden="true" />
         <ol className="shelf-row" aria-label={ownerName ? `${ownerName}'s shelf` : "Your shelf"}>
           <li className="shelf-bookend left" aria-hidden="true"><BookendArt design={bookends.left} side="left" /></li>
           {books.map((book) => (
@@ -190,6 +197,10 @@ export function DisplayShelf({
         )}
         <div className="shelf-plank" aria-hidden="true"><span className="shelf-nameplate">{bookends.name.trim() || "The Collection"}</span></div>
       </div>
+
+      <button type="button" role="switch" aria-checked={lit} className="shelf-switch" onClick={() => (onLight ?? setVisitorLight)(!lit)}>
+        {lit ? <Lightbulb aria-hidden="true" /> : <LightbulbOff aria-hidden="true" />} Cabinet light <span className="shelf-switch-track" aria-hidden="true" />
+      </button>
 
       {openBook ? (
         <div className="shelf-caption" role="region" aria-live="polite" aria-label={`${openBook.title} details`}>

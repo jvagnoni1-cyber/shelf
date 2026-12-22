@@ -198,7 +198,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.41";
+const APP_VERSION = "12.42";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -1622,6 +1622,7 @@ export default function Home() {
             onBrowse={() => changeTab("library")}
             renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
             bookends={bookends}
+            onLight={(light) => changeBookends({ light })}
             design={spineDesign}
           />
           {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}

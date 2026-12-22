@@ -1,7 +1,7 @@
 // The shelf page as a picture to share (1080 × 1350): the person's cabinet,
 // spine design, bookends and engraving, drawn on their own device. It follows
-// the CSS in globals.css ("MovieSpine" and the shelf themes) closely enough to
-// read as the same shelf; nothing is uploaded.
+// the CSS in globals.css ("MovieSpine") closely enough to read as the same
+// shelf, inside the same cabinet renders; nothing is uploaded.
 import { bookendPaths, type BookendDesign, type BookendSettings } from "../components/bookends";
 import type { ShelfBook } from "../components/display-shelf";
 import { caseInfo, titleLines, type CaseInfo, type SpineDesign } from "../components/movie-spine";
@@ -10,13 +10,13 @@ import { analysePoster, deepen, fallbackColour, knownLogo, logoUrl, richen, text
 const W = 1080, H = 1350;
 type Theme = "den" | "gallery" | "noir" | "neon";
 type Stops = [number, string][];
-type Look = { bg: string; ink: string; soft: string; wall: Stops; frame: Stops; glow: string; plank: Stops; lamp: Stops; plate: Stops; plateInk: string; metal: [string, string, string]; metalRight?: [string, string, string]; neon?: boolean };
+type Look = { bg: string; ink: string; soft: string; wall: string; glow: string; plate: Stops; plateInk: string; metal: [string, string, string]; metalRight?: [string, string, string]; neon?: boolean };
 
 const LOOKS: Record<Theme, Look> = {
-  den: { bg: "#170b08", ink: "#f6ead6", soft: "#c9ad86", wall: [[0, "#3d1416"], [1, "#2a0d0f"]], frame: [[0, "#2a140b"], [0.07, "#6b3a22"], [0.5, "#4e2814"], [0.93, "#6b3a22"], [1, "#2a140b"]], glow: "255, 206, 140", plank: [[0, "#f1d488"], [0.05, "#9a7228"], [0.09, "#8a4e2c"], [0.35, "#6a3a1f"], [0.7, "#4a2512"], [1, "#2e160a"]], lamp: [[0, "#8a6b2d"], [0.45, "#f5d78a"], [1, "#9a7631"]], plate: [[0, "#fbe7a6"], [0.5, "#d4af5a"], [1, "#9c7a2e"]], plateInk: "#3a210c", metal: ["#fbe7a6", "#d4af5a", "#6e4f17"] },
-  gallery: { bg: "#e9e7e2", ink: "#161616", soft: "#6a6862", wall: [[0, "#f4f2ee"], [1, "#e4e1db"]], frame: [[0, "#cdb08a"], [0.1, "#e6d2b3"], [0.5, "#d9c09c"], [0.9, "#e6d2b3"], [1, "#cdb08a"]], glow: "255, 255, 255", plank: [[0, "#f1e2c8"], [0.18, "#e1c9a3"], [0.6, "#d3b78d"], [1, "#b99a6e"]], lamp: [[0, "#161616"], [1, "#161616"]], plate: [[0, "#161616"], [1, "#161616"]], plateInk: "#f4f2ee", metal: ["#4a4a4a", "#1c1c1c", "#000000"] },
-  noir: { bg: "#060709", ink: "#f1f3f6", soft: "#8b929d", wall: [[0, "#0d0e11"], [1, "#08090b"]], frame: [[0, "#2a2d33"], [0.06, "#6b717b"], [0.3, "#1a1c20"], [0.7, "#1a1c20"], [0.94, "#6b717b"], [1, "#2a2d33"]], glow: "170, 190, 255", plank: [[0, "#3b3f46"], [0.12, "#16181c"], [0.6, "#0c0d10"], [1, "#050607"]], lamp: [[0, "#8d96a3"], [0.45, "#eef2f7"], [1, "#9aa3ae"]], plate: [[0, "#f1f4f8"], [0.55, "#b6bec9"], [1, "#8d96a3"]], plateInk: "#15171b", metal: ["#ffffff", "#b8c0cb", "#555c66"] },
-  neon: { bg: "#07060d", ink: "#f6f2ff", soft: "#a198c4", wall: [[0, "#141022"], [1, "#0b0912"]], frame: [[0, "#ff2bd6"], [0.5, "#7b5cff"], [1, "#00d4ff"]], glow: "155, 123, 255", plank: [[0, "#24203a"], [0.4, "#15121f"], [1, "#0b0912"]], lamp: [[0, "#ff2bd6"], [1, "#00d4ff"]], plate: [[0, "#15121f"], [1, "#15121f"]], plateInk: "#ffffff", metal: ["#ffffff", "#ffd6f5", "#ff7ad9"], metalRight: ["#ffffff", "#c9f6ff", "#36d9ff"], neon: true },
+  den: { bg: "#170b08", ink: "#f6ead6", soft: "#c9ad86", wall: "#3d1416", glow: "255, 206, 140", plate: [[0, "#fbe7a6"], [0.5, "#d4af5a"], [1, "#9c7a2e"]], plateInk: "#3a210c", metal: ["#fbe7a6", "#d4af5a", "#6e4f17"] },
+  gallery: { bg: "#e9e7e2", ink: "#161616", soft: "#6a6862", wall: "#f4f2ee", glow: "255, 255, 255", plate: [[0, "#161616"], [1, "#161616"]], plateInk: "#f4f2ee", metal: ["#4a4a4a", "#1c1c1c", "#000000"] },
+  noir: { bg: "#060709", ink: "#f1f3f6", soft: "#8b929d", wall: "#0d0e11", glow: "170, 190, 255", plate: [[0, "#f1f4f8"], [0.55, "#b6bec9"], [1, "#8d96a3"]], plateInk: "#15171b", metal: ["#ffffff", "#b8c0cb", "#555c66"] },
+  neon: { bg: "#07060d", ink: "#f6f2ff", soft: "#a198c4", wall: "#141022", glow: "155, 123, 255", plate: [[0, "#15121f"], [1, "#15121f"]], plateInk: "#ffffff", metal: ["#ffffff", "#ffd6f5", "#ff7ad9"], metalRight: ["#ffffff", "#c9f6ff", "#36d9ff"], neon: true },
 };
 
 function load(src: string) {
@@ -72,42 +72,31 @@ export async function shelfImage({ books, design, bookends, theme, name }: { boo
   // Room
   c.fillStyle = look.bg; c.fillRect(0, 0, W, H);
   const glow = c.createRadialGradient(W / 2, 260, 0, W / 2, 260, 760);
-  glow.addColorStop(0, `rgba(${look.glow}, ${theme === "gallery" ? 0.8 : 0.16})`); glow.addColorStop(1, `rgba(${look.glow}, 0)`);
+  glow.addColorStop(0, `rgba(${look.glow}, ${(theme === "gallery" ? 0.8 : 0.16) * (bookends.light ? 1 : 0.3)})`); glow.addColorStop(1, `rgba(${look.glow}, 0)`);
   c.fillStyle = glow; c.fillRect(0, 0, W, H);
   write(name.trim() || "My shelf", W / 2, 132, `${theme === "den" ? 600 : 800} 82px ${serif}`, look.ink);
   write(`${books.length} ${books.length === 1 ? "film" : "films"} on display`, W / 2, 206, `500 30px ${display}`, look.soft);
 
-  // Cabinet
-  const left = 48, top = 292, width = W - 96, height = 880, frame = look.neon ? 8 : 24;
+  // Cabinet: the same render the page shows on a phone, light on or off.
+  const lit = bookends.light;
+  const cabinet = await load(`/cabinets/${theme}-phone-${lit ? "on" : "off"}.webp`);
+  const width = 930, height = 925, left = (W - width) / 2, top = 266, scale = width / 362;
   c.save();
-  c.shadowColor = look.neon ? "rgba(155, 80, 255, .9)" : theme === "gallery" ? "rgba(0, 0, 0, .3)" : "rgba(0, 0, 0, .8)"; c.shadowBlur = 60; c.shadowOffsetY = look.neon ? 0 : 24;
-  box(left, top, width, height, 8, linear(left, 0, left + width, 0, look.frame));
+  c.shadowColor = look.neon && lit ? "rgba(155, 80, 255, .9)" : theme === "gallery" ? "rgba(0, 0, 0, .3)" : "rgba(0, 0, 0, .8)"; c.shadowBlur = 60; c.shadowOffsetY = look.neon ? 0 : 24;
+  box(left, top, width, height, 12, look.wall);
   c.restore();
-  const inner = { x: left + frame, y: top + frame, w: width - 2 * frame, h: height - 2 * frame };
-  c.fillStyle = linear(0, inner.y, 0, inner.y + inner.h, look.wall); c.fillRect(inner.x, inner.y, inner.w, inner.h);
-  if (theme === "den") {
-    c.fillStyle = "rgba(212, 175, 90, .08)";
-    for (let y = inner.y + 28; y < inner.y + inner.h; y += 56) for (let x = inner.x + 28; x < inner.x + inner.w; x += 56) { c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill(); }
-    c.strokeStyle = "rgba(212, 175, 90, .6)"; c.lineWidth = 2; c.strokeRect(inner.x, inner.y, inner.w, inner.h);
-    box(left - 18, top - 26, width + 36, 40, 5, linear(0, top - 26, 0, top + 14, [[0, "#8a5634"], [0.3, "#5a311a"], [0.46, "#6e3e22"], [0.66, "#3e1f0f"], [0.68, "#e9c877"], [0.76, "#8a6420"], [0.78, "#57301a"], [1, "#3e1f0f"]]));
-  }
-  if (theme !== "gallery") { c.fillStyle = linear(0, inner.y, 0, inner.y + 110, [[0, "rgba(0, 0, 0, .6)"], [1, "rgba(0, 0, 0, 0)"]]); c.fillRect(inner.x, inner.y, inner.w, 110); }
-  c.save(); c.beginPath(); c.rect(inner.x, inner.y, inner.w, inner.h); c.clip();
-  const light = c.createRadialGradient(W / 2, inner.y, 0, W / 2, inner.y, 620);
-  light.addColorStop(0, `rgba(${look.glow}, ${theme === "gallery" ? 0.95 : 0.34})`); light.addColorStop(1, `rgba(${look.glow}, 0)`);
-  c.fillStyle = light; c.fillRect(inner.x, inner.y, inner.w, inner.h); c.restore();
-  box(W / 2 - 170, inner.y + 26, 340, 12, 6, theme === "neon" ? linear(W / 2 - 170, 0, W / 2 + 170, 0, look.lamp) : linear(0, inner.y + 26, 0, inner.y + 38, look.lamp));
-
-  // Plank
-  const plank = { h: 62, y: inner.y + inner.h - 62 };
-  c.fillStyle = linear(0, plank.y, 0, plank.y + plank.h, look.plank); c.fillRect(inner.x, plank.y, inner.w, plank.h);
-  if (look.neon) { c.save(); c.shadowColor = "#00d4ff"; c.shadowBlur = 22; c.fillStyle = "#00d4ff"; c.fillRect(inner.x, plank.y - 2, inner.w, 4); c.restore(); }
+  if (cabinet) { c.save(); c.beginPath(); c.roundRect(left, top, width, height, 12); c.clip(); c.drawImage(cabinet, left, top, width, height); c.restore(); }
+  const inner = { x: left + 24 * scale / 2, w: width - 24 * scale };
+  // Where the cases stand, and the front of the shelf below them.
+  const plank = { h: 26 * scale, y: top + height - 32 * scale, front: top + height - 26 * scale };
+  const dim = lit ? 0 : theme === "gallery" ? 0.18 : 0.38;
   const plate = bookends.name.trim() || "The Collection";
   const plateFont = theme === "den" ? `italic 600 26px ${serif}` : `700 22px ${display}`;
   c.font = plateFont;
   const plateWidth = c.measureText(plate).width + 52;
-  box(W / 2 - plateWidth / 2, plank.y + 12, plateWidth, 40, 5, linear(0, plank.y + 12, 0, plank.y + 52, look.plate));
-  write(plate, W / 2, plank.y + 33, plateFont, look.plateInk);
+  const plateY = plank.front + (plank.h - 40) / 2;
+  if (!look.neon) box(W / 2 - plateWidth / 2, plateY, plateWidth, 40, 5, linear(0, plateY, 0, plateY + 40, look.plate));
+  write(plate, W / 2, plateY + 21, plateFont, look.plateInk);
 
   // Row: bookend, cases, bookend, standing on the plank and centred.
   const slot = 640, gap = 5, endW = 96, endH = 144;
@@ -119,9 +108,10 @@ export async function shelfImage({ books, design, bookends, theme, name }: { boo
     const [hi, mid, lo] = (mirrored && look.metalRight) || look.metal;
     c.save();
     c.translate(mirrored ? at + endW : at, plank.y - endH); c.scale((mirrored ? -1 : 1) * (endW / 80), endH / 120);
-    if (look.neon) { c.shadowColor = mirrored ? "#00d4ff" : "#ff2bd6"; c.shadowBlur = 18; }
+    if (look.neon && lit) { c.shadowColor = mirrored ? "#00d4ff" : "#ff2bd6"; c.shadowBlur = 18; }
     c.fillStyle = linear(0, 0, 80, 42, [[0, hi], [0.45, mid], [1, lo]]);
     for (const path of bookendPaths(which)) c.fill(new Path2D(path), "evenodd");
+    if (dim) { c.fillStyle = `rgba(0, 0, 0, ${dim})`; for (const path of bookendPaths(which)) c.fill(new Path2D(path), "evenodd"); }
     c.restore();
   };
 
@@ -216,6 +206,8 @@ export async function shelfImage({ books, design, bookends, theme, name }: { boo
     }
     c.fillStyle = linear(x, 0, x + w, 0, [[0, "rgba(255, 255, 255, .16)"], [0.09, "rgba(255, 255, 255, .05)"], [0.22, "rgba(255, 255, 255, 0)"], [0.78, "rgba(0, 0, 0, 0)"], [1, "rgba(0, 0, 0, .28)"]]);
     c.fillRect(x, y, w, h);
+    if (dim) { c.fillStyle = `rgba(0, 0, 0, ${dim})`; c.fillRect(x, y, w, h); }
+    else { c.fillStyle = linear(0, y, 0, y + h, [[0, `rgba(${look.glow}, .13)`], [0.26, `rgba(${look.glow}, 0)`], [0.62, "rgba(0, 0, 0, 0)"], [1, "rgba(0, 0, 0, .3)"]]); c.fillRect(x, y, w, h); }
     c.restore();
     x += w + gap;
   }

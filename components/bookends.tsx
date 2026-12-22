@@ -19,8 +19,10 @@ export const BOOKEND_DESIGNS = [
   ["ghost", "Ghost"],
 ] as const;
 export type BookendDesign = (typeof BOOKEND_DESIGNS)[number][0];
-export type BookendSettings = { left: BookendDesign; right: BookendDesign; name: string };
-export const DEFAULT_BOOKENDS: BookendSettings = { left: "classic", right: "classic", name: "" };
+// `light` (12.42) is the cabinet's light. It lives here because these settings
+// already travel with the shelf: saved, synced and shown to visitors.
+export type BookendSettings = { left: BookendDesign; right: BookendDesign; name: string; light: boolean };
+export const DEFAULT_BOOKENDS: BookendSettings = { left: "classic", right: "classic", name: "", light: true };
 export const ENGRAVING_LIMIT = 14;
 
 export function isBookendDesign(value: unknown): value is BookendDesign {
@@ -34,6 +36,7 @@ export function bookendSettingsFrom(value: unknown): BookendSettings {
     left: isBookendDesign(raw.left) ? raw.left : "classic",
     right: isBookendDesign(raw.right) ? raw.right : "classic",
     name: typeof raw.name === "string" ? raw.name.slice(0, ENGRAVING_LIMIT) : "",
+    light: raw.light !== false,
   };
 }
 
