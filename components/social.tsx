@@ -4,11 +4,14 @@ import { ArrowLeft, Grid3X3, Library, Search, UserCheck, UserPlus, Users } from 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CSSProperties } from "react";
 import * as cloudApi from "../lib/cloud-client";
-import type { FeedEntry, Profile, PublicEdition, PublicState } from "../lib/cloud-client";
+import type { FeedEntry, Profile, SharedEdition, SharedShelf } from "../lib/cloud-client";
 import { filmKey } from "../lib/film-keys";
 import { initialsOf } from "./account-panel";
+import { Button } from "./ui/button";
 import { LibraryStacks, type StackBook } from "./library-stacks";
 import { isSpineDesign } from "./movie-spine";
+import { bookendSettingsFrom } from "./bookends";
+import { DisplayShelf, ShelfStats, type ShelfBook } from "./display-shelf";
 import { averageOf, editionStars } from "../lib/edition-ratings";
 
 export type PosterArgs = { title: string; year?: number; artworkUrl?: string; cover?: string };
@@ -108,17 +111,21 @@ export function PeoplePage({ me, onOpenUser, onBack }: { me: string; onOpenUser:
 
 const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD", maximumFractionDigits: 0 });
 
-// #/u/<username>: someone's profile, shelf and collection, read-only.
-export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOpenFilm, onOpenOwnProfile, onBack }: {
+// #/@<username>: someone's profile, shelf and collection, read-only. Without
+// an account (`me` missing) it shows only shelves whose owner turned on their
+// link, and no followers or worth.
+export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOpenFilm, onOpenOwnProfile, onBack, onSignIn, onStart }: {
   username: string;
-  me: string;
+  me?: string;
   renderPoster: RenderPoster;
   filmForKey: FilmLookup;
   onOpenFilm: (key: string) => void;
   onOpenOwnProfile: () => void;
   onBack: () => void;
+  onSignIn: () => void;
+  onStart: () => void;
 }) {
-  const [data, setData] = useState<{ profile: Profile; editions: PublicEdition[]; state: PublicState | null; counts: { followers: number; following: number }; following: boolean } | null | "missing">(null);
+  const [data, setData] = useState<{ owner: Pick<Profile, "username" | "display_name">; editions: SharedEdition[]; state: SharedShelf["state"]; member?: { profile: Profile; counts: { followers: number; following: number }; following: boolean } } | null | "missing">(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"owned" | "wanted">("owned");
   const [view, setView] = useState<"grid" | "shelves">("grid");
@@ -127,10 +134,15 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
     let live = true;
     void (async () => {
       try {
+        if (!me) {
+          const shared = await cloudApi.sharedShelf(username);
+          if (live) setData(shared ? { owner: shared, editions: shared.editions, state: shared.state } : "missing");
+          return;
+        }
         const profile = await cloudApi.profileByUsername(username);
         if (!profile) { if (live) setData("missing"); return; }
         const [collection, counts, followingList] = await Promise.all([cloudApi.publicCollection(profile.id), cloudApi.followCounts(profile.id), cloudApi.followingIds(me)]);
-        if (live) setData({ profile, ...collection, counts, following: followingList.includes(profile.id) });
+        if (live) { setError(""); setData({ owner: profile, ...collection, member: { profile, counts, following: followingList.includes(profile.id) } }); }
       } catch (problem) { if (live) setError(cloudApi.friendlyError(problem)); }
     })();
     return () => { live = false; };
@@ -141,11 +153,16 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
   const wanted = useMemo(() => loaded?.editions.filter((edition) => edition.status === "wanted") ?? [], [loaded]);
 
   if (error) return <section className="people-page"><button type="button" className="detail-back-link" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back</button><p className="account-error" role="alert">{error}</p></section>;
+  if (data === "missing" && !me) return (
+    <section className="people-page"><h1>This shelf isn&rsquo;t shared</h1><p className="people-empty">Either nobody is called @{username}, or they haven&rsquo;t turned on their link. If you have an account, sign in to look them up.</p>
+      <div className="shared-actions"><Button type="button" onClick={onSignIn}>Sign in</Button><Button type="button" variant="outline" onClick={onStart}>Look around Shelf</Button></div></section>
+  );
   if (data === "missing") return <section className="people-page"><button type="button" className="detail-back-link" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back</button><h1>No one called @{username}</h1></section>;
   if (!loaded) return <section className="people-page" aria-busy="true"><p className="people-empty">Loading…</p></section>;
 
-  const { profile, state, counts } = loaded;
-  const name = profile.display_name || profile.username;
+  const { owner, state, member } = loaded;
+  const name = owner.display_name || owner.username;
+  const worth = member?.profile.show_worth ? member.profile.worth : null;
   // Edition stars only (12.35); film ratings from older versions don't count.
   const average = averageOf(editionStars(state?.ratings ?? {}, owned.map((edition) => edition.id)));
   const editionByFilm = new Map(owned.map((edition) => [filmKey(edition.title, edition.year ?? undefined), edition]));
@@ -169,32 +186,43 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
       group: /[A-Z]/.test(first) ? first : "#" };
   }).sort((a, b) => a.title.localeCompare(b.title));
 
+  const shelfBooks: ShelfBook[] = shelf.map((film) => {
+    const edition = editionByFilm.get(film.key);
+    return { key: film.key, title: film.title, year: film.year, director: edition?.director, coverSrc: film.cover || film.artworkUrl || "", format: edition?.format, label: edition?.label, edition: edition?.edition,
+      packaging: edition?.packaging, discs: Number(edition?.disc_count) || undefined, catalogue: edition ? acquired.get(edition.id) : undefined };
+  });
+
   return (
     <div className="profile-page profile-home public-profile">
-      <button type="button" className="detail-back-link" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back</button>
+      {member && <button type="button" className="detail-back-link" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back</button>}
       <section className="profile-head" aria-labelledby="public-profile-title">
-        <Avatar profile={profile} large />
+        <Avatar profile={owner} large />
         <div className="profile-head-text">
           <h1 id="public-profile-title">{name}</h1>
-          <p>@{profile.username}{Number.isFinite(firstAdded) ? ` · Collecting since ${new Date(firstAdded).toLocaleDateString("en-AU", { month: "long", year: "numeric" })}` : ""}</p>
-          <p className="profile-follow-counts"><strong>{counts.followers}</strong> followers · <strong>{counts.following}</strong> following</p>
+          <p>@{owner.username}{Number.isFinite(firstAdded) ? ` · Collecting since ${new Date(firstAdded).toLocaleDateString("en-AU", { month: "long", year: "numeric" })}` : ""}</p>
+          {member && <p className="profile-follow-counts"><strong>{member.counts.followers}</strong> followers · <strong>{member.counts.following}</strong> following</p>}
         </div>
-        {profile.id === me ? <button type="button" className="follow-button" onClick={onOpenOwnProfile}>This is you</button>
-          : <FollowButton me={me} target={profile} following={loaded.following} onChange={(value) => setData({ ...loaded, following: value, counts: { ...counts, followers: counts.followers + (value ? 1 : -1) } })} />}
+        {!member || !me ? null : member.profile.id === me ? <button type="button" className="follow-button" onClick={onOpenOwnProfile}>This is you</button>
+          : <FollowButton me={me} target={member.profile} following={member.following} onChange={(value) => setData({ ...loaded, member: { ...member, following: value, counts: { ...member.counts, followers: member.counts.followers + (value ? 1 : -1) } } })} />}
       </section>
 
       {/* Only figures this person has: no row of dashes for a rating or worth
           they haven't given or shared. */}
-      <div className="profile-stats profile-figures" aria-label={`${name}'s collection`} style={{ "--stat-cols": 2 + (average ? 1 : 0) + (profile.show_worth && profile.worth !== null ? 1 : 0) } as CSSProperties}>
+      <div className="profile-stats profile-figures" aria-label={`${name}'s collection`} style={{ "--stat-cols": 2 + (average ? 1 : 0) + (worth !== null ? 1 : 0) } as CSSProperties}>
         <div><strong>{owned.length}</strong><span>Collected</span></div>
         <div><strong>{wanted.length}</strong><span>Wanted</span></div>
         {average > 0 && <div><strong>★{average.toFixed(1)}</strong><span>Edition rating</span></div>}
-        {profile.show_worth && profile.worth !== null && <div><strong>{money.format(profile.worth)}</strong><span>Worth</span></div>}
+        {worth !== null && <div><strong>{money.format(worth)}</strong><span>Worth</span></div>}
       </div>
 
-      {shelf.length > 0 && <section className="home-section profile-favourites">
-        <div className="home-section-heading"><div><p className="eyebrow">Top ten</p><h2>On {name}&rsquo;s shelf</h2></div></div>
-        <ol className="profile-fav-row">{shelf.map((film) => <li key={film.key}><button type="button" onClick={() => onOpenFilm(film.key)}><span className="sr-only">Open {film.title}</span>{renderPoster(film)}</button></li>)}</ol>
+      {/* Their own cabinet: theme, bookends, engraving and spine design. */}
+      {shelfBooks.length > 0 && <section className="site-frame is-den shared-cabinet" data-shelf-theme={state?.shelf_theme || "den"} aria-labelledby="shared-cabinet-title">
+        <div className="den-page">
+          <h2 id="shared-cabinet-title" className="sr-only">On {name}&rsquo;s shelf</h2>
+          <DisplayShelf books={shelfBooks} ownerName={name} bookends={bookendSettingsFrom(state?.bookends)} design={ownerDesign} onOpenFilm={onOpenFilm}
+            renderCover={(book) => renderPoster({ title: book.title, year: book.year, cover: book.coverSrc })} />
+          <ShelfStats books={shelfBooks} />
+        </div>
       </section>}
 
       <section className="home-section">
@@ -219,6 +247,12 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
             </button></li>;
           })}</ul>}
       </section>
+
+      {!member && <section className="shared-invite" aria-labelledby="shared-invite-title">
+        <h2 id="shared-invite-title">Got a shelf of your own?</h2>
+        <p>Catalogue your discs and tapes, and show off your ten best. It&rsquo;s free, and you don&rsquo;t need an account to start.</p>
+        <div className="shared-actions"><Button type="button" onClick={onStart}>Start your shelf</Button><Button type="button" variant="outline" onClick={onSignIn}>Sign in</Button></div>
+      </section>}
     </div>
   );
 }

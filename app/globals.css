@@ -2854,3 +2854,14 @@ body { overflow-x: clip; }
 .den-share svg { width: 17px; height: 17px; }
 .den-share p { margin: 0; color: var(--den-ink-soft); font-size: .86rem; }
 .den-share p:empty { display: none; }
+
+/* Shelf link (12.41): someone's cabinet on their page, and the settings panel */
+.shared-cabinet { min-height: 0; margin: 0; padding: 26px 18px 8px; border-radius: 14px; }
+.shared-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.shared-invite { margin-top: 44px; padding-top: 28px; border-top: 1px solid var(--border); }
+.shared-invite h2 { margin: 0 0 6px; }
+.shared-invite p { margin: 0; color: var(--muted-foreground); max-width: 52ch; }
+.shelf-link-address { overflow-wrap: anywhere; font-weight: 600; color: var(--ink); }
+.shelf-link-status:empty { display: none; }
+.den-share-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+@media (max-width: 560px) { .shared-cabinet { margin-inline: -8px; padding: 18px 8px 4px; } }

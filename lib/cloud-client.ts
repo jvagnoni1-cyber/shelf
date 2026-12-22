@@ -123,6 +123,40 @@ export async function searchProfiles(term: string): Promise<Profile[]> {
   return ((await must(client.from("profiles").select(PROFILE_COLUMNS).or(`username.ilike.%${clean}%,display_name.ilike.%${clean}%`).order("username").limit(20))) ?? []) as Profile[];
 }
 
+// ---- Shelf link (12.41): a shelf anyone with the link can open
+export type SharedEdition = Omit<PublicEdition, "user_id" | "pressing_year" | "country" | "extras">;
+export type SharedShelf = { username: string; display_name: string; state: Omit<PublicState, "user_id"> | null; editions: SharedEdition[] };
+
+/** Kept apart from PROFILE_COLUMNS so everything else works before the
+ * column exists. */
+export async function getShareLink(id: string): Promise<boolean | "unavailable"> {
+  const client = await cloud();
+  const { data, error } = await client.from("profiles").select("share_link").eq("id", id).maybeSingle();
+  if (error) {
+    if (error.code === "42703" || error.code === "PGRST204") return "unavailable";
+    throw new Error(friendlyError(error));
+  }
+  return Boolean(data?.share_link);
+}
+export async function setShareLink(id: string, on: boolean): Promise<boolean> {
+  const client = await cloud();
+  const row = await must(client.from("profiles").update({ share_link: on }).eq("id", id).select("share_link").single()) as { share_link: boolean };
+  return row.share_link;
+}
+/** For visitors without an account, so it doesn't load the accounts library.
+ * Null when nobody by that name shares their shelf. */
+export async function sharedShelf(username: string): Promise<SharedShelf | null> {
+  if (!cloudConfigured) return null;
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/shared_shelf`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: username }),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("That shelf didn't load. Try again in a moment.");
+  return await response.json() as SharedShelf | null;
+}
+
 // ---- Own collection
 export async function fetchMyEditions(userId: string): Promise<RemoteEditionRow[]> {
   const client = await cloud();

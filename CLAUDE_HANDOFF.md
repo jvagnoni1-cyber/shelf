@@ -395,3 +395,11 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - "Share as picture" on the shelf page draws the cabinet as a 1080×1350 PNG on the device (`lib/shelf-image.ts`: all four themes, four spine designs, bookends, engraving). If the shelf CSS changes, change it there too. `lib/share-picture.ts` opens the share menu or saves the file; the collector's report uses it as well.
 - 72 films from the Coming soon list were added to the library (ids in `scripts/library-includes.json`). To run the importer for the includes alone: `--min-votes 9999999`.
 - **Before going public** the owner will email the labels for permission (Via Vision/Imprint, Umbrella, Second Sight). Decided 2026-12-22: Via Vision's store stays on the News page until then. If they say no, remove it from `STORES` in `worker/news.ts`.
+
+## v12.41 — shelf link for people without an account
+
+- `#/@<username>` now opens without signing in when the owner has turned on **Settings → Shelf link** (`components/shelf-link.tsx`; also "Share a link" on the shelf page). Off by default. Signed-in people see profiles as before.
+- Database: `supabase/share-link.sql` (also in `schema.sql`) adds `profiles.share_link` and the function `shared_shelf(name)`, the **only** thing a signed-out visitor can call for this. No table or view is opened to `anon`. It leaves out prices, worth, notes, condition, shop, purchase date, follows and account ids. Tested on a local Postgres 16 as the `anon` role. Keep new private columns out of it.
+- Until the owner runs that SQL, the setting says links aren't switched on and visitors see "This shelf isn't shared"; nothing else is affected (`share_link` is deliberately not in `PROFILE_COLUMNS`).
+- The public page shows the owner's cabinet: `DisplayShelf` with `ownerName` and no edit handlers.
+- Owner still to run in Supabase: `barcodes.sql`, `grades.sql`, `share-link.sql`.

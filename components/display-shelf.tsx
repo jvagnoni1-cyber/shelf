@@ -105,14 +105,17 @@ export function DisplayShelf({
   renderCover,
   bookends = DEFAULT_BOOKENDS,
   design = DEFAULT_SPINE_DESIGN,
+  ownerName,
 }: {
   books: ShelfBook[];
   design?: SpineDesign;
   bookends?: BookendSettings;
   onOpenFilm: (key: string) => void;
-  onRemove: (key: string) => void;
-  onMove: (key: string, direction: -1 | 1) => void;
-  onBrowse: () => void;
+  // Someone else's shelf: their name, and none of the three below.
+  ownerName?: string;
+  onRemove?: (key: string) => void;
+  onMove?: (key: string, direction: -1 | 1) => void;
+  onBrowse?: () => void;
   renderCover: (book: ShelfBook) => ReactNode;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -151,13 +154,14 @@ export function DisplayShelf({
     return () => window.removeEventListener("resize", place);
   }, [openKey, books]);
 
-  const slots = books.length + (books.length < SHELF_LIMIT ? 1 : 0);
+  const canAdd = Boolean(onBrowse) && books.length < SHELF_LIMIT;
+  const slots = books.length + (canAdd ? 1 : 0);
 
   return (
     <div className="display-shelf">
       <div className={`shelf-unit${openBook ? " has-open" : ""}`} ref={unitRef} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
         <span className="shelf-lamp" aria-hidden="true" />
-        <ol className="shelf-row" aria-label="Your shelf">
+        <ol className="shelf-row" aria-label={ownerName ? `${ownerName}'s shelf` : "Your shelf"}>
           <li className="shelf-bookend left" aria-hidden="true"><BookendArt design={bookends.left} side="left" /></li>
           {books.map((book) => (
             <Spine
@@ -169,7 +173,7 @@ export function DisplayShelf({
               buttonRef={(node) => { if (node) buttons.current.set(book.key, node); else buttons.current.delete(book.key); }}
             />
           ))}
-          {books.length < SHELF_LIMIT && (
+          {canAdd && (
             <li className="shelf-book shelf-slot">
               <button type="button" className="shelf-add" onClick={onBrowse} aria-label="Add films to your shelf">
                 <Plus aria-hidden="true" />
@@ -196,9 +200,9 @@ export function DisplayShelf({
           </div>
           <div className="shelf-caption-actions">
             <button type="button" onClick={() => onOpenFilm(openBook.key)}><Film aria-hidden="true" /> Open film</button>
-            <button type="button" onClick={() => onMove(openBook.key, -1)} disabled={openIndex <= 0} aria-label="Move left"><ChevronLeft aria-hidden="true" /></button>
-            <button type="button" onClick={() => onMove(openBook.key, 1)} disabled={openIndex >= books.length - 1} aria-label="Move right"><ChevronRight aria-hidden="true" /></button>
-            <button type="button" onClick={() => { onRemove(openBook.key); setOpenKey(null); }} aria-label="Remove from shelf"><X aria-hidden="true" /></button>
+            {onMove && <><button type="button" onClick={() => onMove(openBook.key, -1)} disabled={openIndex <= 0} aria-label="Move left"><ChevronLeft aria-hidden="true" /></button>
+            <button type="button" onClick={() => onMove(openBook.key, 1)} disabled={openIndex >= books.length - 1} aria-label="Move right"><ChevronRight aria-hidden="true" /></button></>}
+            {onRemove && <button type="button" onClick={() => { onRemove(openBook.key); setOpenKey(null); }} aria-label="Remove from shelf"><X aria-hidden="true" /></button>}
           </div>
         </div>
       ) : (

@@ -65,6 +65,7 @@ import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, spineStyleFor
 import { LibraryStacks, type StackBook } from "../components/library-stacks";
 import { AccountPanel, initialsOf } from "../components/account-panel";
 import { DEFAULT_SPINE_DESIGN, isSpineDesign, type SpineDesign, type SpineFilm } from "../components/movie-spine";
+import { ShelfLinkButton, ShelfLinkPanel } from "../components/shelf-link";
 import { ShelfAppearance } from "../components/shelf-appearance";
 import { NewsPage, NewsTeaser } from "../components/news";
 import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../components/coming-soon";
@@ -197,7 +198,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.40";
+const APP_VERSION = "12.41";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -1625,7 +1626,10 @@ export default function Home() {
           />
           {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}
           {shelfBooks.length > 0 && <div className="den-share">
-            <button type="button" onClick={shareShelf} disabled={sharingShelf}><Share2 aria-hidden="true" /> {sharingShelf ? "Making picture…" : "Share as picture"}</button>
+            <div className="den-share-buttons">
+              <button type="button" onClick={shareShelf} disabled={sharingShelf}><Share2 aria-hidden="true" /> {sharingShelf ? "Making picture…" : "Share as picture"}</button>
+              <ShelfLinkButton account={account} onSetUp={() => openSettingsAt(account.user ? "settings-link" : "account-title")} />
+            </div>
             <p role="status">{shareMessage}</p>
           </div>}
           <fieldset className="den-themes">
@@ -1712,6 +1716,7 @@ export default function Home() {
           <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
           {storageError && <p role="alert" className="data-warning">{storageError}</p>}
           <AccountPanel account={account} localName={profileName} onSignedUp={() => changeTab("home")} />
+          <ShelfLinkPanel account={account} />
           <ShelfAppearance design={spineDesign} onChange={chooseSpineDesign} films={appearanceFilms} />
           <section className="settings-panel" aria-labelledby="settings-app">
             <div><h2 id="settings-app">App</h2><p>Install Shelf on this device, or update it to the latest version. Updating never removes your collection.</p></div>
@@ -1816,7 +1821,7 @@ export default function Home() {
         {route.kind === "soon" && <ComingSoonPage discs={upcoming} status={news.status} labels={newsLabels} onBack={() => changeTab("home")} onOpenFilm={openFilm} onWant={wantUpcoming} renderCover={upcomingCover} />}
         {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
         {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
-        {route.kind === "user" && (me ? <PublicProfilePage key={route.username} username={route.username} me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} /> : <section className="people-page"><h1>@{route.username}</h1><p className="people-empty">Sign in to see their shelf.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
+        {route.kind === "user" && <PublicProfilePage key={route.username} username={route.username} me={me || undefined} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} onSignIn={openSettings} onStart={() => changeTab("home")} />}
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
         {tab === "home" ? (
@@ -1934,7 +1939,7 @@ export default function Home() {
         </>}
       </main>
 
-      <InstallBanner hidden={editorOpen || scanOpen || welcomeOpen || route.kind === "settings"} />
+      <InstallBanner hidden={editorOpen || scanOpen || welcomeOpen || route.kind === "settings" || (route.kind === "user" && !me)} />
       <Welcome open={welcomeOpen} name={account.profile?.display_name || account.profile?.username || ""} onClose={() => setWelcomeOpen(false)} onAction={welcomeAction} />
 
       <nav className="mobile-bottom-nav" aria-label="Primary navigation">
