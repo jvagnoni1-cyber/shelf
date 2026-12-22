@@ -201,7 +201,7 @@ export function DisplayShelf({
           </div>
         </div>
       ) : (
-        <p className="shelf-hint">{books.length ? "Tap a spine to take it off the shelf." : "Your shelf is empty. Add up to ten films with the Shelf button on any film."}</p>
+        <p className="shelf-hint">{books.length ? "Tap a spine to pull it out and see the details." : "Your shelf is empty. Add up to ten films with the Shelf button on any film."}</p>
       )}
     </div>
   );

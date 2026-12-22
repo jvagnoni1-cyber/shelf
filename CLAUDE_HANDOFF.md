@@ -356,3 +356,13 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - Profile tile "Avg rating" → "Edition rating", averaged over owned editions only. The public profile does the same using the friend's edition ids. The welcome text explains it.
 - CSV export: "Edition rating" column (collection only). CSV import accepts "Edition rating", and applies stars to the imported owned editions.
 - Tests: `tests/edition-ratings.test.mjs`.
+
+## v12.36 — fixes from an outside design review
+
+- Director filter: `lib/directors.ts` merges spellings (accents, punctuation, "A and B" order) and lists each co-director separately. Credits themselves are unchanged.
+- Regions: `lib/regions.ts` gives DVD 1–6, Blu-ray A/B/C. New editions default to unknown (was B). Warns for anything a standard Australian player won't read.
+- Add form: essentials first, the rest under "Add details" (open when editing; reopens if a hidden field is invalid). Director and genre are filled from the library on save. Scanned discs get "Add & scan next".
+- The save footer was `bottom: -30px`, which cut it off; now pinned at 0.
+- Wording: "Add to collection/wantlist" (was "Add to shelf"), spine hint, value card. Empty Collection offers Scan and Import. Darker band behind the Home tabs.
+- Left for the owner to decide: name, hero, "Shelf" vocabulary, share image, visual direction, privacy/contact pages, TMDB commercial licence.
+- Seen live: the `barcodes` table does not exist in Supabase yet (`supabase/barcodes.sql` not run).
