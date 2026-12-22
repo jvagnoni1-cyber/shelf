@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FORMAT_COLOURS, OTHER_COLOUR, leader, packBubbles, type CollectionReport } from "@/lib/collection-report";
 import { conditionLabel } from "@/lib/conditions";
 import { useFaces } from "@/lib/faces";
+import { sharePicture } from "@/lib/share-picture";
 import type { DiscItem } from "@/lib/shelf-types";
 import { DetailBack } from "./detail-shared";
 
@@ -46,21 +47,9 @@ export function CollectionReportPage({ report, name, onBack, onAdd, onFormat, on
     setMessage("");
     try {
       const { reportImage } = await import("@/lib/report-image");
-      const file = new File([await reportImage(report, name, faces)], "collectors-report.png", { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] });
-      } else {
-        const url = URL.createObjectURL(file);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = file.name;
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
-        setMessage("Saved as collectors-report.png.");
-      }
-    } catch (error) {
-      // Closing the share sheet is not a failure.
-      if (!(error instanceof DOMException && error.name === "AbortError")) setMessage("The picture could not be made. Please try again.");
+      setMessage(await sharePicture(await reportImage(report, name, faces), "collectors-report.png"));
+    } catch {
+      setMessage("The picture could not be made. Please try again.");
     } finally {
       setSharing(false);
     }

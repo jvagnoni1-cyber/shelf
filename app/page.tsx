@@ -22,8 +22,7 @@ import {
   ScanBarcode,
   Search,
   Settings,
-  Trash2,
-} from "lucide-react";
+  Trash2, Share2 } from "lucide-react";
 import { FormEvent, createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -47,6 +46,7 @@ import { creditIncludes, directorOptions } from "../lib/directors";
 import { regionLabel, regionOptions, regionWarning } from "../lib/regions";
 import { CONDITIONS, conditionId, conditionLabel, gradeFrom, splitCondition, type ConditionId } from "../lib/conditions";
 import { dateText } from "../lib/upcoming";
+import { sharePicture } from "../lib/share-picture";
 import { reportOn } from "../lib/collection-report";
 import { CollectionReportPage } from "../components/collection-report-page";
 import { ChipGroup } from "../components/chip-group";
@@ -197,7 +197,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.39";
+const APP_VERSION = "12.40";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -1136,7 +1136,7 @@ export default function Home() {
     const title = normaliseTitle(disc.title);
     // Sources can disagree on a film's year by one.
     const near = (year: number) => !disc.year || Math.abs(year - disc.year) <= 1;
-    const film = LIBRARY_BY_TITLE.get(title)?.find((entry) => near(entry.year));
+    const film = (LIBRARY_BY_TITLE.get(title) ?? LIBRARY_BY_TITLE.get(title.replace(/^the /, "")))?.find((entry) => near(entry.year));
     const own = newsIndex.get(title);
     return { ...disc, mine: own && (!own.years.size || [...own.years].some(near)) ? own.status : undefined, filmKey: film && filmKey(film.title, film.year) };
   }), [news.upcoming, newsIndex]);
@@ -1252,6 +1252,21 @@ export default function Home() {
       region: regionOptions(format).some((option) => option.value === current.region) ? current.region : "",
       packaging: packagingsFor(format).includes(current.packaging) ? current.packaging : "Standard",
     }));
+  }
+
+  const [sharingShelf, setSharingShelf] = useState(false);
+  const [shareMessage, setShareMessage] = useState("");
+  async function shareShelf() {
+    setSharingShelf(true);
+    setShareMessage("");
+    try {
+      const { shelfImage } = await import("../lib/shelf-image");
+      setShareMessage(await sharePicture(await shelfImage({ books: shelfBooks, design: spineDesign, bookends, theme: shelfTheme, name: account.profile?.display_name || profileName || "" }), "my-shelf.png"));
+    } catch {
+      setShareMessage("The picture could not be made. Please try again.");
+    } finally {
+      setSharingShelf(false);
+    }
   }
 
   function openBlankEditor() {
@@ -1609,6 +1624,10 @@ export default function Home() {
             design={spineDesign}
           />
           {shelfBooks.length > 0 && <ShelfStats books={shelfBooks} />}
+          {shelfBooks.length > 0 && <div className="den-share">
+            <button type="button" onClick={shareShelf} disabled={sharingShelf}><Share2 aria-hidden="true" /> {sharingShelf ? "Making picture…" : "Share as picture"}</button>
+            <p role="status">{shareMessage}</p>
+          </div>}
           <fieldset className="den-themes">
             <legend>Shelf style</legend>
             <div className="den-theme-options">

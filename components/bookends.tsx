@@ -102,6 +102,12 @@ const ART: Record<BookendDesign, string[]> = {
   ],
 };
 
+/** The same drawing as path data, for the shelf picture. */
+export function bookendPaths(design: BookendDesign): string[] {
+  const classic = design === "classic";
+  return [rect(74, classic ? 8 : 20, 6, classic ? 112 : 100), rect(classic ? 40 : 0, 114, classic ? 40 : 80, 6), ...ART[design]];
+}
+
 export function BookendArt({ design, side = "left", className }: { design: BookendDesign; side?: "left" | "right"; className?: string }) {
   const gradient = `be-${useId().replace(/:/g, "")}`;
   return (
@@ -114,9 +120,7 @@ export function BookendArt({ design, side = "left", className }: { design: Booke
         </linearGradient>
       </defs>
       <g fill={`url(#${gradient})`}>
-        <path d={rect(74, design === "classic" ? 8 : 20, 6, design === "classic" ? 112 : 100)} />
-        <path d={rect(design === "classic" ? 40 : 0, 114, design === "classic" ? 40 : 80, 6)} />
-        {ART[design].map((d, index) => <path key={index} d={d} fillRule="evenodd" />)}
+        {bookendPaths(design).map((d, index) => <path key={index} d={d} fillRule="evenodd" />)}
       </g>
     </svg>
   );

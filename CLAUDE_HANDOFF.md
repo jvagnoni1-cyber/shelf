@@ -389,3 +389,9 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Sources, checked 2026-12-22.** blu-ray.com's legal page allows its RSS feeds and forbids crawling its pages, including the release calendar: do not scrape it. The terms of Umbrella, Second Sight and Via Vision/Imprint forbid automated reading, so Coming soon only links to their pre-order pages. Criterion and Kino Lorber block automated visits. The older sales and pre-order lists on the News page still read Via Vision's store (`STORES` in `worker/news.ts`): the owner has been told and is to decide.
 - The feed holds about three weeks, so earlier finds are kept on the device (`disc-archive:upcoming:v1`) and, best effort, in the edge cache.
 - "Want" opens the wantlist form filled in with label, format and "Due …" in the notes.
+
+## v12.40 — share the shelf, more films
+
+- "Share as picture" on the shelf page draws the cabinet as a 1080×1350 PNG on the device (`lib/shelf-image.ts`: all four themes, four spine designs, bookends, engraving). If the shelf CSS changes, change it there too. `lib/share-picture.ts` opens the share menu or saves the file; the collector's report uses it as well.
+- 72 films from the Coming soon list were added to the library (ids in `scripts/library-includes.json`). To run the importer for the includes alone: `--min-votes 9999999`.
+- **Before going public** the owner will email the labels for permission (Via Vision/Imprint, Umbrella, Second Sight). Decided 2026-12-22: Via Vision's store stays on the News page until then. If they say no, remove it from `STORES` in `worker/news.ts`.
