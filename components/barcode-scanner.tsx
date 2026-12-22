@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { matchLibraryFilm, normaliseBarcode, type LibraryFilm, type ScannedEdition } from "@/lib/barcode-match";
 import { lookUp, type BarcodeResult } from "@/lib/barcode";
-import { normaliseTitle } from "@/lib/film-keys";
+import { searchFilms } from "@/lib/film-search";
 
 export type ScanChoice<T> = { code: string; status: "owned" | "wanted"; film?: T; edition: ScannedEdition };
 
@@ -221,18 +221,7 @@ function ScannerBody<T extends LibraryFilm>({ onOpenChange, films, renderCover, 
   const match = useMemo(() => found ? matchLibraryFilm(found.edition, films) : { others: [] as T[] }, [found, films]);
   const film = picked ?? match.best;
 
-  const hits = useMemo(() => {
-    const needle = normaliseTitle(term);
-    if (needle.length < 2) return [] as T[];
-    const out: { film: T; rank: number }[] = [];
-    for (const candidate of films) {
-      const title = normaliseTitle(candidate.title);
-      const bare = title.replace(/^(the|a|an) /, "");
-      const rank = title === needle ? 0 : bare === needle ? 1 : title.startsWith(needle) || bare.startsWith(needle) ? 2 : ` ${title}`.includes(` ${needle}`) ? 3 : -1;
-      if (rank >= 0) out.push({ film: candidate, rank });
-    }
-    return out.sort((a, b) => a.rank - b.rank || b.film.year - a.film.year).slice(0, 8).map((entry) => entry.film);
-  }, [term, films]);
+  const hits = useMemo(() => searchFilms(films, term), [term, films]);
 
   const edition: ScannedEdition = found?.edition ?? { title: film?.title ?? "", year: film?.year, format: "Blu-ray", packaging: "Standard", edition: "", label: "" };
   const already = film ? existing(film, edition.format) : undefined;

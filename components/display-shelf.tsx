@@ -21,9 +21,10 @@ export type ShelfBook = {
   catalogue?: number; // acquisition number of the owned edition
 };
 
-type SpineStyle = "criterion" | "uhd" | "bluray" | "dvd" | "plain";
+type SpineStyle = "criterion" | "uhd" | "bluray" | "dvd" | "vhs" | "plain";
 
 export function spineStyleFor(format = "", label = ""): SpineStyle {
+  if (/vhs/i.test(format)) return "vhs";
   if (/criterion/i.test(label)) return "criterion";
   if (/4k|uhd/i.test(format)) return "uhd";
   if (/blu/i.test(format)) return "bluray";
@@ -221,6 +222,7 @@ export function ShelfStats({ books }: { books: ShelfBook[] }) {
     counts.get("uhd") && `${counts.get("uhd")} 4K UHD`,
     counts.get("bluray") && `${counts.get("bluray")} Blu-ray`,
     counts.get("dvd") && `${counts.get("dvd")} DVD`,
+    counts.get("vhs") && `${counts.get("vhs")} VHS`,
     years.length > 1 && `${Math.min(...years)}–${Math.max(...years)}`,
     decades.size > 1 && `${decades.size} decades`,
   ].filter(Boolean) as string[];

@@ -6,7 +6,7 @@ import { loadModule } from "../scripts/import-tmdb.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { directorOptions, creditIncludes } = loadModule(path.join(root, "lib", "directors.ts"));
-const { regionOptions, needsMultiRegion } = loadModule(path.join(root, "lib", "regions.ts"));
+const { regionOptions, regionWarning } = loadModule(path.join(root, "lib", "regions.ts"));
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test("one filter entry per director, however the credit is spelled", () => {
@@ -26,6 +26,7 @@ test("regions follow the format and keep a saved value", () => {
   const values = (format, current) => plain(regionOptions(format, current)).map((option) => option.value);
   assert.deepEqual(values("DVD"), ["4", "1", "2", "3", "5", "6", "Free"]);
   assert.deepEqual(values("Blu-ray"), ["B", "A", "C", "Free"]);
+  assert.deepEqual(values("VHS"), ["PAL", "NTSC", "SECAM"]);
   assert.ok(values("DVD", "B").includes("B"));
-  assert.deepEqual(["A", "C", "1", "B", "4", "Free", ""].map(needsMultiRegion), [true, true, true, false, false, false, false]);
+  assert.deepEqual(["A", "C", "1", "B", "4", "Free", "", "PAL", "NTSC"].map((region) => Boolean(regionWarning(region))), [true, true, true, false, false, false, false, false, true]);
 });

@@ -1,6 +1,7 @@
 // Bulk import from a spreadsheet (CSV). Pure, so it is tested without a
 // browser: read the file, work out which column is which, and turn each row
 // into an edition. Matching rows to the film library happens in the page.
+import { conditionFrom, type ConditionId } from "./conditions";
 import { editionFromProduct, normaliseBarcode, type LibraryFilm } from "./barcode-match";
 import { filmKey, normaliseTitle } from "./film-keys";
 
@@ -110,7 +111,7 @@ export type ImportRow = {
   region: string;
   price?: number;
   value?: number;
-  condition?: "new" | "used";
+  condition?: ConditionId;
   source: string;
   date: string;
   notes: string;
@@ -128,6 +129,7 @@ const FORMAT_WORDS: [string, RegExp][] = [
   ["3D Blu-ray", /\b3d\b/i],
   ["Blu-ray", /blu-?ray|\bbd\b|\bbrd\b/i],
   ["DVD", /\bdvd\b/i],
+  ["VHS", /\bvhs\b|video ?(cassette|tape)|\btape\b/i],
   ["Box Set", /box ?set/i],
 ];
 
@@ -212,7 +214,6 @@ export function rowsFromCsv(rows: string[][], map: ColumnMap, hasHeadings: boole
     const titleHasFormat = fromTitle.title !== rawTitle.trim();
     const format = formatFrom(formatText) || (titleHasFormat ? fromTitle.format : "") || "Blu-ray";
     const packaging = PACKAGINGS.find(([, pattern]) => pattern.test(packagingText))?.[0] ?? (titleHasFormat && fromTitle.packaging !== "Standard" ? fromTitle.packaging : "Standard");
-    const condition = cell(row, "condition").toLowerCase();
     const barcode = normaliseBarcode(cell(row, "barcode")) ?? undefined;
     out.push({
       line: index + (hasHeadings ? 2 : 1),
@@ -228,7 +229,7 @@ export function rowsFromCsv(rows: string[][], map: ColumnMap, hasHeadings: boole
       region: cell(row, "region").replace(/^region\s*/i, "").slice(0, 40),
       price: moneyFrom(cell(row, "price")),
       value: moneyFrom(cell(row, "value")),
-      condition: /^(new|sealed|mint)/.test(condition) ? "new" : /used|second|pre-?owned|good|fair|very good|like new/.test(condition) ? "used" : undefined,
+      condition: conditionFrom(cell(row, "condition")),
       source: cell(row, "source").slice(0, 60),
       date: dateFrom(cell(row, "date")),
       notes: cell(row, "notes").slice(0, 2000),

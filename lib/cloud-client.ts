@@ -17,7 +17,7 @@ export function cloud(): Promise<SupabaseClient> {
 }
 
 export type Profile = { id: string; username: string; display_name: string; show_worth: boolean; worth: number | null; created_at: string };
-export type PublicEdition = Omit<EditionRow, "price" | "worth" | "condition" | "source" | "bought_on" | "notes" | "deleted"> & { user_id: string };
+export type PublicEdition = Omit<EditionRow, "price" | "worth" | "condition" | "grade" | "source" | "bought_on" | "notes" | "deleted"> & { user_id: string };
 export type PublicState = { user_id: string; shelf: string[]; ratings: Record<string, number>; shelf_theme: string; bookends: Record<string, unknown> };
 export type FeedEntry = { edition: PublicEdition; profile: Profile };
 

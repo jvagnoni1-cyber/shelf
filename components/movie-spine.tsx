@@ -38,20 +38,20 @@ export type SpineFilm = {
   assets?: SpineAssets;
 };
 
-type Disc = "dvd" | "bluray" | "uhd" | "plain";
+type Disc = "dvd" | "vhs" | "bluray" | "uhd" | "plain";
 type Shell = Disc | "steel" | "criterion";
 export type CaseInfo = { disc: Disc; shell: Shell; boxSet: boolean; ratio: number; thickness: number };
 
 // Heights against a DVD case (the tallest), kept close so a shelf reads as
 // one clean line; thickness against a DVD spine.
-const RATIO: Record<Shell, number> = { dvd: 1, bluray: 0.94, uhd: 0.94, steel: 0.95, criterion: 0.96, plain: 0.97 };
-const THICKNESS: Record<Shell, number> = { dvd: 1, bluray: 0.9, uhd: 0.92, steel: 0.84, criterion: 0.96, plain: 1 };
+const RATIO: Record<Shell, number> = { dvd: 1, vhs: 0.99, bluray: 0.94, uhd: 0.94, steel: 0.95, criterion: 0.96, plain: 0.97 };
+const THICKNESS: Record<Shell, number> = { dvd: 1, vhs: 1.55, bluray: 0.9, uhd: 0.92, steel: 0.84, criterion: 0.96, plain: 1 };
 
 export function caseInfo({ format = "", label = "", packaging = "", edition = "", discs = 0 }: Pick<SpineFilm, "format" | "label" | "packaging" | "edition" | "discs">): CaseInfo {
-  const disc: Disc = /4k|uhd/i.test(format) ? "uhd" : /blu/i.test(format) ? "bluray" : /dvd/i.test(format) ? "dvd" : "plain";
-  const shell: Shell = /steel/i.test(`${packaging} ${edition}`) ? "steel" : /criterion/i.test(label) ? "criterion" : disc;
+  const disc: Disc = /vhs/i.test(format) ? "vhs" : /4k|uhd/i.test(format) ? "uhd" : /blu/i.test(format) ? "bluray" : /dvd/i.test(format) ? "dvd" : "plain";
+  const shell: Shell = disc === "vhs" ? "vhs" : /steel/i.test(`${packaging} ${edition}`) ? "steel" : /criterion/i.test(label) ? "criterion" : disc;
   const boxSet = /\bbox(ed)?[\s-]*set\b|\bboxset\b/i.test(`${packaging} ${edition}`) || discs >= 4;
-  return { disc, shell, boxSet, ratio: RATIO[shell], thickness: boxSet ? 1.7 : THICKNESS[shell] };
+  return { disc, shell, boxSet, ratio: RATIO[shell], thickness: boxSet ? 1.8 : THICKNESS[shell] };
 }
 
 // One observer for every spine: art loads only for shelves near the screen.
@@ -141,6 +141,7 @@ const HEADER: Record<Disc, { main: string; sub?: string; short?: string }> = {
   bluray: { main: "Blu-ray", sub: "DISC", short: "BD" },
   uhd: { main: "4K", sub: "ULTRA HD" },
   dvd: { main: "DVD", sub: "VIDEO" },
+  vhs: { main: "VHS", sub: "VIDEO TAPE" },
   plain: { main: "" },
 };
 

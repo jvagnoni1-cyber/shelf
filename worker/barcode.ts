@@ -33,7 +33,7 @@ const json = (body: unknown, status: number, maxAge: number) => new Response(JSO
 /** The item that is most likely the disc: films and video over anything else. */
 export function pickItem(items: UpcItem[]): UpcItem | undefined {
   const usable = items.filter((item) => item.title?.trim());
-  const score = (item: UpcItem) => (/dvd|video|movie|film|blu/i.test(item.category ?? "") ? 2 : 0) + (/dvd|blu-?ray|4k|uhd/i.test(item.title ?? "") ? 1 : 0);
+  const score = (item: UpcItem) => (/dvd|video|movie|film|blu/i.test(item.category ?? "") ? 2 : 0) + (/dvd|blu-?ray|4k|uhd|vhs/i.test(item.title ?? "") ? 1 : 0);
   return usable.sort((a, b) => score(b) - score(a))[0];
 }
 
@@ -71,7 +71,7 @@ function aspect(aspects: EbayAspect[], ...names: string[]) {
 export function fromEbay(code: string, data: EbaySearch): BarcodeReply {
   const items = (data.itemSummaries ?? []).filter((item) => item.title);
   // Discs only: a barcode shared with a soundtrack CD or a book is ignored.
-  const discs = items.filter((item) => !item.categories?.length || item.categories.some((category) => /dvd|blu|movie|film|tv/i.test(category.categoryName ?? "")));
+  const discs = items.filter((item) => !item.categories?.length || item.categories.some((category) => /dvd|blu|vhs|video|movie|film|tv/i.test(category.categoryName ?? "")));
   const pool = discs.length ? discs : items;
   if (!pool.length) return { code, found: false };
   const aspects = data.refinement?.aspectDistributions ?? [];

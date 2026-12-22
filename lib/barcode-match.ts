@@ -39,6 +39,7 @@ export function editionFromProduct(name: string, brand = ""): ScannedEdition {
     : /\b3D\b/.test(text) ? "3D Blu-ray"
       : /blu-?ray|\bBD\b/i.test(text) ? "Blu-ray"
         : /\bDVD\b/i.test(text) ? "DVD"
+          : /\bVHS\b|video ?(cassette|tape)/i.test(text) ? "VHS"
           : "";
   const packaging = /steel ?book/i.test(text) ? "Steelbook"
     : /digi ?book/i.test(text) ? "Digibook"
@@ -51,7 +52,7 @@ export function editionFromProduct(name: string, brand = ""): ScannedEdition {
   // A known label in the name, else the brand the shop gave.
   const label = labelOf(text) ?? brand.trim().slice(0, 120);
   const film = filmOfProduct(name);
-  return { ...film, format: boxed && format !== "4K UHD" ? "Box Set" : format || "Blu-ray", packaging, edition, label };
+  return { ...film, format: boxed && format !== "4K UHD" && format !== "VHS" ? "Box Set" : format || "Blu-ray", packaging, edition, label };
 }
 
 /** The film a product is: brackets and format words go, a year in brackets is
@@ -68,7 +69,7 @@ export function filmOfProduct(name: string): { title: string; year?: number } {
     // Everything from the first format, label or edition word onward. Words
     // that also appear in film names ("The New World", "Limited Partnership")
     // count only after a separator: "Alien - Limited Edition".
-    .replace(/\s*(?:[-–:|,/+]\s*)?\b(4K|UHD|Ultra ?HD|Blu-?ray|BD|DVD|3D|Steel ?book|Digi ?book|Collector'?s Edition|Special Edition|Limited Edition|Widescreen|Full ?screen|Box ?Set|Criterion Collection|\d+(?:st|nd|rd|th) Anniversary|Anniversary Edition|Director'?s Cut|Extended (?:Cut|Edition))\b.*$/i, "")
+    .replace(/\s*(?:[-–:|,/+]\s*)?\b(4K|UHD|Ultra ?HD|Blu-?ray|BD|DVD|VHS|Video ?(?:cassette|tape)|3D|Steel ?book|Digi ?book|Collector'?s Edition|Special Edition|Limited Edition|Widescreen|Full ?screen|Box ?Set|Criterion Collection|\d+(?:st|nd|rd|th) Anniversary|Anniversary Edition|Director'?s Cut|Extended (?:Cut|Edition))\b.*$/i, "")
     .replace(/\s*[-–:|,/+]\s*(Limited|Deluxe|Region\b|Import|Digital|NEW|Sealed)\b.*$/i, "")
     .replace(/[\s\-–:|,/+]+$/, "")
     .trim();
@@ -135,7 +136,7 @@ export function nameFromListings(titles: string[], details: { title?: string; fo
     // Keep the best-written form: the most capitals and punctuation usually
     // means the proper title ("Dune: Part Two" over "dune part two").
     if (entry) { entry.count += 1; if (/[:']/.test(film) && !/[:']/.test(entry.title)) entry.title = film; } else films.set(key, { count: 1, title: film });
-    if (/4k|uhd|ultra ?hd|blu-?ray|\bdvd\b|\b3d\b/i.test(title)) formats.set(edition.format, (formats.get(edition.format) ?? 0) + 1);
+    if (/4k|uhd|ultra ?hd|blu-?ray|\bdvd\b|\bvhs\b|\b3d\b/i.test(title)) formats.set(edition.format, (formats.get(edition.format) ?? 0) + 1);
     if (edition.packaging !== "Standard") packagings.set(edition.packaging, (packagings.get(edition.packaging) ?? 0) + 1);
   }
   const top = <K,>(map: Map<K, number>) => [...map.entries()].sort((a, b) => b[1] - a[1])[0];

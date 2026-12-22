@@ -33,7 +33,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Pagination, PaginationContent, PaginationItem, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -45,10 +44,13 @@ import { FEATURED_FILMS, FILM_LIBRARY, type FilmReference } from "./film-library
 import { canonicalKeyList, canonicalKeyMap, filmKey, normaliseTitle } from "../lib/film-keys";
 import { StarRating } from "../components/star-rating";
 import { creditIncludes, directorOptions } from "../lib/directors";
-import { needsMultiRegion, regionOptions } from "../lib/regions";
+import { regionLabel, regionOptions, regionWarning } from "../lib/regions";
+import { CONDITIONS, conditionId, conditionLabel, gradeFrom, splitCondition, type ConditionId } from "../lib/conditions";
+import { ChipGroup } from "../components/chip-group";
+import { FilmField } from "../components/film-field";
 import { averageOf, editionKey, editionStars, migrateRatings } from "../lib/edition-ratings";
 import { FilmDetail } from "../components/film-detail";
-import type { DiscItem, ItemCondition, ShelfStatus } from "../lib/shelf-types";
+import { countLabel, type DiscItem, type ShelfStatus } from "../lib/shelf-types";
 import { PersonDetail } from "../components/person-detail";
 import { Accession, DetailBack } from "../components/detail-shared";
 import { CollectionValuePage } from "../components/collection-value-page";
@@ -113,7 +115,7 @@ type DraftItem = {
   region: string;
   price: string;
   value: string;
-  condition: "" | ItemCondition;
+  condition: "" | ConditionId;
   source: string;
   date: string;
   notes: string;
@@ -137,10 +139,10 @@ type CatalogueRecord =
 type SearchEntry = { record: CatalogueRecord; title: string; haystack: string };
 const titleCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 // Shelf groups for the collection's shelves view.
-const FORMAT_ORDER = ["Criterion", "4K UHD", "Blu-ray", "DVD", "Other formats"];
+const FORMAT_ORDER = ["Criterion", "4K UHD", "Blu-ray", "DVD", "VHS", "Other formats"];
 function formatGroup(item: { format?: string; label?: string }) {
   const style = spineStyleFor(item.format, item.label);
-  return style === "criterion" ? "Criterion" : style === "uhd" ? "4K UHD" : style === "bluray" ? "Blu-ray" : style === "dvd" ? "DVD" : "Other formats";
+  return style === "criterion" ? "Criterion" : style === "uhd" ? "4K UHD" : style === "bluray" ? "Blu-ray" : style === "dvd" ? "DVD" : style === "vhs" ? "VHS" : "Other formats";
 }
 const monthFormat = new Intl.DateTimeFormat("en-AU", { month: "long", year: "numeric" });
 function stackGroup(item: DiscItem, sort: string): string | undefined {
@@ -189,11 +191,17 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.36";
+const APP_VERSION = "12.37";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
-const FORMATS = ["All", "DVD", "Blu-ray", "4K UHD", "3D Blu-ray", "Box Set"];
-const PACKAGINGS = ["All", "Standard", "Steelbook", "Digibook", "Slipcover", "Collector's Edition", "Limited Edition"];
+const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
+const PACKAGINGS = ["All", "Standard", "Steelbook", "Digibook", "Slipcover", "Collector's Edition", "Limited Edition", "Clamshell", "Cardboard sleeve", "Rental case"];
+const TAPE_PACKAGINGS = ["Standard", "Clamshell", "Cardboard sleeve", "Rental case", "Collector's Edition", "Limited Edition"];
+// Tapes and discs come in different cases. A saved value always stays listed.
+function packagingsFor(format: string, current = "") {
+  const list = format === "VHS" ? TAPE_PACKAGINGS : PACKAGINGS.filter((value) => value !== "All" && !["Clamshell", "Cardboard sleeve", "Rental case"].includes(value));
+  return current && !list.includes(current) ? [...list, current] : list;
+}
 
 const COMMON_STORES = ["eBay", "Amazon", "iMusic", "JB Hi-Fi", "Sanity", "Big W", "Kmart", "Umbrella Entertainment", "Imprint (Via Vision)", "Criterion", "Arrow Video", "Second-hand shop", "Market or fair", "Gift"];
 // Short form for small stat tiles: $382, $4.2K, $12K.
@@ -203,6 +211,8 @@ const money = new Intl.NumberFormat("en-AU", {
   style: "currency",
   currency: "AUD",
 });
+
+const LIBRARY_BY_KEY = new Map(FILM_LIBRARY.map((film) => [filmKey(film.title, film.year), film]));
 
 function blankDraft(status: ShelfStatus = "owned"): DraftItem {
   return {
@@ -266,6 +276,7 @@ function itemFromUnknown(value: unknown): DiscItem | null {
     price: Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : undefined,
     value: raw.value !== undefined && raw.value !== null && raw.value !== "" && Number.isFinite(numericValue) && numericValue > 0 ? numericValue : undefined,
     condition: raw.condition === "new" || raw.condition === "used" ? raw.condition : undefined,
+    grade: gradeFrom(raw.grade, raw.condition),
     source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim().slice(0, 60) : undefined,
     date: typeof raw.date === "string" ? raw.date : "",
     notes: typeof raw.notes === "string" ? raw.notes : "",
@@ -503,12 +514,12 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
           {item && <FormatBadge format={item.format} />}
           {genre && <span className="meta-badge genre-badge">{genre}</span>}
           {item?.packaging && item.packaging !== "Standard" && <span className="meta-badge neutral-badge">{item.packaging}</span>}
-          {item?.region && <span className={needsMultiRegion(item.region) ? "meta-badge region-warning" : "meta-badge neutral-badge"}>Region {item.region}</span>}
+          {item?.region && <span className={regionWarning(item.region) ? "meta-badge region-warning" : "meta-badge neutral-badge"}>{regionLabel(item.region)}</span>}
         </div>
         {item?.edition && <p className="edition-line">{item.edition}</p>}
-        {item && (item.label || item.country || item.pressingYear || item.discCount) && <p className="edition-line">{[item.label, item.country, item.pressingYear, item.discCount && `${item.discCount} disc${item.discCount === "1" ? "" : "s"}`].filter(Boolean).join(" · ")}</p>}
+        {item && (item.label || item.country || item.pressingYear || item.discCount) && <p className="edition-line">{[item.label, item.country, item.pressingYear, item.discCount && countLabel(item)].filter(Boolean).join(" · ")}</p>}
         {item?.notes && <p className="notes-line">{item.notes}</p>}
-        {view === "list" && item && (item.price !== undefined || item.value !== undefined) && <p className="price-line">{[item.price !== undefined && `Paid ${money.format(item.price)}${item.condition || item.source ? ` (${[item.condition === "new" ? "new" : item.condition === "used" ? "second-hand" : "", item.source].filter(Boolean).join(", ")})` : ""}`, item.value !== undefined && `Worth ${money.format(item.value)}`].filter(Boolean).join(" · ")}</p>}
+        {view === "list" && item && (item.price !== undefined || item.value !== undefined) && <p className="price-line">{[item.price !== undefined && `Paid ${money.format(item.price)}${item.condition || item.source ? ` (${[conditionLabel(item).toLowerCase(), item.source].filter(Boolean).join(", ")})` : ""}`, item.value !== undefined && `Worth ${money.format(item.value)}`].filter(Boolean).join(" · ")}</p>}
       </div>
     </article>
   );
@@ -632,6 +643,8 @@ export default function Home() {
   const [scannedCode, setScannedCode] = useState<string | null>(null);
   // The add form shows only the essentials until "Add details" is opened.
   const [moreOpen, setMoreOpen] = useState(false);
+  const [justAdded, setJustAdded] = useState("");
+  const [editorRun, setEditorRun] = useState(0); // a fresh film field each time
   const [route, setRoute] = useState<AppRoute>({ kind: "tab" });
   useEffect(() => {
     const sync = () => setRoute(parseRoute(window.location.hash));
@@ -1072,14 +1085,14 @@ export default function Home() {
     };
     const newest = [...ownedItems].sort((a, b) => b.addedAt - a.addedAt);
     const picked: DiscItem[] = [];
-    const kinds = [/criterion/i, /4k|uhd/i, /blu/i, /dvd/i, /steel/i];
+    const kinds = [/criterion/i, /4k|uhd/i, /blu/i, /dvd/i, /vhs/i, /steel/i];
     for (const kind of kinds) {
       const found = newest.find((item) => !picked.includes(item) && kind.test(`${item.label} ${item.format} ${item.packaging}`));
       if (found) picked.push(found);
     }
     for (const item of newest) { if (picked.length >= 7) break; if (!picked.includes(item)) picked.push(item); }
     if (picked.length >= 4) return picked.slice(0, 7).map(toFilm);
-    const formats = ["Blu-ray", "4K UHD", "DVD", "Blu-ray", "4K UHD", "Blu-ray", "DVD"];
+    const formats = ["Blu-ray", "4K UHD", "DVD", "Blu-ray", "VHS", "4K UHD", "DVD"];
     return [...picked.map(toFilm), ...FEATURED_FILMS.slice(0, 7 - picked.length).map((film, index) => {
       const key = filmKey(film.title, film.year || undefined);
       return { id: `sample-${key}`, key, title: film.title, year: film.year || undefined, format: formats[index], label: index === 3 ? "Criterion" : undefined, catalogue: index + 1,
@@ -1158,6 +1171,13 @@ export default function Home() {
     });
   }
 
+  const draftKey = draft.title.trim() ? filmKey(draft.title.trim(), Number(draft.year) || undefined) : "";
+  const draftFilm = editorOpen && draftKey ? LIBRARY_BY_KEY.get(draftKey) : undefined;
+  const owns = editorOpen && draftKey ? items.filter((item) => item.id !== editingId && item.status === "owned" && filmKey(item.title, item.year) === draftKey) : [];
+  const draftNote = owns.length ? `You already own this on ${[...new Set(owns.map((item) => item.format))].join(", ")}.` : undefined;
+  // What a scan or an earlier edit filled in under the fold.
+  const draftExtras = [draft.packaging !== "Standard" && draft.packaging, draft.label, draft.edition, draft.region && regionLabel(draft.region)].filter(Boolean).join(" · ");
+
   function openScanner() {
     setEditorOpen(false);
     setScanOpen(true);
@@ -1168,6 +1188,7 @@ export default function Home() {
     setScanOpen(false);
     setEditingId(null);
     setMoreOpen(false);
+    setEditorRun((run) => run + 1);
     setScannedCode(choice.code);
     setDraft({
       ...blankDraft(choice.status),
@@ -1189,11 +1210,27 @@ export default function Home() {
     return same.some((item) => item.status === "owned") ? "owned" as const : same.length ? "wanted" as const : undefined;
   }
 
+  // People add a pile at a time: start with the format they last added.
+  function lastFormat() {
+    return items[0] && FORMATS.includes(items[0].format) ? items[0].format : "Blu-ray";
+  }
+
+  function chooseFormat(format: string) {
+    setDraft((current) => ({
+      ...current,
+      format,
+      // A region or case that doesn't exist on the new format goes.
+      region: regionOptions(format).some((option) => option.value === current.region) ? current.region : "",
+      packaging: packagingsFor(format).includes(current.packaging) ? current.packaging : "Standard",
+    }));
+  }
+
   function openBlankEditor() {
     setMoreOpen(false);
     setScannedCode(null);
     setEditingId(null);
-    setDraft(blankDraft(tab === "wanted" ? "wanted" : "owned"));
+    setDraft({ ...blankDraft(tab === "wanted" ? "wanted" : "owned"), format: lastFormat() });
+    setEditorRun((run) => run + 1);
     setEditorOpen(true);
   }
 
@@ -1206,7 +1243,8 @@ export default function Home() {
     setEditingId(null);
     setMoreOpen(false);
     setScannedCode(null);
-    setDraft({ ...blankDraft(status), title: film.title, year: String(film.year), director: film.director, genre: film.genre, artworkUrl: "" });
+    setEditorRun((run) => run + 1);
+    setDraft({ ...blankDraft(status), format: lastFormat(), title: film.title, year: String(film.year), director: film.director, genre: film.genre, artworkUrl: "" });
     setEditorOpen(true);
   }
 
@@ -1214,6 +1252,7 @@ export default function Home() {
     setScannedCode(null);
     setEditingId(item.id);
     setMoreOpen(true);
+    setEditorRun((run) => run + 1);
     setDraft({
       status: item.status,
       title: item.title,
@@ -1226,7 +1265,7 @@ export default function Home() {
       region: item.region,
       price: item.price !== undefined ? String(item.price) : "",
       value: item.value !== undefined ? String(item.value) : "",
-      condition: item.condition ?? "",
+      condition: conditionId(item),
       source: item.source ?? "",
       date: item.date,
       notes: item.notes,
@@ -1245,11 +1284,11 @@ export default function Home() {
     event.preventDefault();
     const title = draft.title.trim();
     if (!title) return;
-    const scanNext = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "scan-next";
+    const next = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
     const existing = editingId ? items.find((item) => item.id === editingId) : undefined;
     const yearValue = Number(draft.year);
     // Director and genre are tucked away when adding, so the library fills them.
-    const known = existing ? undefined : filmReferenceByKey.get(filmKey(title, yearValue || undefined));
+    const known = existing ? undefined : LIBRARY_BY_KEY.get(filmKey(title, yearValue || undefined));
     const priceValue = Number(draft.price);
     const worthValue = Number(draft.value);
     const item: DiscItem = {
@@ -1265,7 +1304,7 @@ export default function Home() {
       region: draft.region,
       price: draft.status === "owned" && draft.price !== "" && Number.isFinite(priceValue) ? priceValue : undefined,
       value: draft.status === "owned" && draft.value !== "" && Number.isFinite(worthValue) && worthValue > 0 ? worthValue : undefined,
-      condition: draft.status === "owned" && draft.condition ? draft.condition : undefined,
+      ...(draft.status === "owned" ? splitCondition(draft.condition) : {}),
       source: draft.status === "owned" && draft.source.trim() ? draft.source.trim().slice(0, 60) : undefined,
       date: draft.status === "owned" ? draft.date : "",
       notes: draft.notes.trim(),
@@ -1282,8 +1321,15 @@ export default function Home() {
     // What the person saved for a scanned barcode is what it means from now on.
     if (scannedCode && !existing) void rememberBarcode(scannedCode, { title: item.title, year: item.year, format: item.format, packaging: item.packaging, edition: item.edition, label: item.label }, Boolean(me));
     setScannedCode(null);
+    if (next === "add-next") {
+      setDraft({ ...blankDraft(item.status), format: item.format });
+      setMoreOpen(false);
+      setEditorRun((run) => run + 1);
+      setJustAdded(item.title);
+      return;
+    }
     setEditorOpen(false);
-    if (scanNext) openScanner();
+    if (next === "scan-next") openScanner();
   }
 
   function importRows(rows: PlannedRow<FilmReference>[]) {
@@ -1301,7 +1347,7 @@ export default function Home() {
       region: row.region,
       price: row.price,
       value: status === "owned" ? row.value : undefined,
-      condition: status === "owned" ? row.condition : undefined,
+      ...(status === "owned" ? splitCondition(row.condition) : {}),
       source: status === "owned" && row.source ? row.source : undefined,
       date: status === "owned" ? row.date : "",
       notes: row.notes,
@@ -1357,7 +1403,7 @@ export default function Home() {
       item.discCount,
       item.extras,
       item.price,
-      ...(status === "owned" ? [item.value, item.condition === "new" ? "New" : item.condition === "used" ? "Second-hand" : "", item.source] : []),
+      ...(status === "owned" ? [item.value, conditionLabel(item), item.source] : []),
       item.date,
       item.notes,
       isUploadedImage(item.artworkUrl) ? "Uploaded image" : "",
@@ -1686,7 +1732,7 @@ export default function Home() {
               {recentOwned.length ? <div className="recent-grid">{recentOwned.map((item) => {
                 const key = filmKey(item.title, item.year);
                 return <ProfilePoster key={item.id} accession={{ kind: "acc", number: ownedOrder.get(item.id) }} title={item.title} year={item.year} director={item.director} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(key)} cover={item.cover} rating={ratings[editionKey(item.id)] || 0} favourite={shelf.includes(key)} onRate={(value) => updateRating(editionKey(item.id), value)} onToggleFavourite={() => toggleShelf(key)} onOpen={() => openFilm(key)} />;
-              })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray or 4K edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
+              })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray, 4K or VHS edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
         </div>}
         {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
@@ -1721,7 +1767,7 @@ export default function Home() {
                 <button type="button" className="home-feature" onClick={() => changeTab("owned")}>
                   <Disc3 aria-hidden="true" />
                   <strong>Catalogue your editions</strong>
-                  <span>Every DVD, Blu-ray, 4K and boutique release, with its label, packaging and region.</span>
+                  <span>Every VHS, DVD, Blu-ray, 4K and boutique release, with its label, packaging and region.</span>
                 </button>
                 <button type="button" className="home-feature" onClick={openShelf}>
                   <LibraryIcon aria-hidden="true" />
@@ -1828,46 +1874,48 @@ export default function Home() {
         signedIn={Boolean(me)}
       />
 
-      <Sheet open={editorOpen} onOpenChange={setEditorOpen}>
+      <Sheet open={editorOpen} onOpenChange={(open) => { setEditorOpen(open); if (!open) setJustAdded(""); }}>
         <SheetContent className="editor-sheet" side="right">
-          <SheetHeader className="editor-header"><SheetTitle>{editingId ? "Edit edition" : "Add an edition"}</SheetTitle><SheetDescription>Record the release you own or want. The library poster is used unless you upload your own image.</SheetDescription></SheetHeader>
+          <SheetHeader className="editor-header"><SheetTitle>{editingId ? "Edit edition" : "Add an edition"}</SheetTitle><SheetDescription>{editingId ? "Change anything about this copy." : "Pick the film and format. Everything else is optional."}</SheetDescription></SheetHeader>
           {!editingId && (scannedCode
             ? <p className="editor-scanned" role="status"><ScanBarcode aria-hidden="true" /> From barcode {scannedCode}. Check the details, then add it.</p>
             : <button type="button" className="editor-scan" onClick={openScanner}><ScanBarcode aria-hidden="true" /><span><strong>Scan the barcode</strong><small>Point your camera at the back of the case</small></span></button>)}
           <form className="edition-form" onSubmit={saveItem} onInvalidCapture={() => setMoreOpen(true)}>
+            {justAdded && <p className="editor-added" role="status"><Check aria-hidden="true" /> {justAdded} added. Ready for the next one.</p>}
             <div className="form-section">
-              <span className="form-section-label">Add to</span>
-              <RadioGroup className="status-picker" value={draft.status} onValueChange={(value) => setDraft((current) => ({ ...current, status: value as ShelfStatus }))}>
-                <Label className={draft.status === "owned" ? "status-choice selected" : "status-choice"}><RadioGroupItem value="owned" /><span><strong>Collection</strong><small>I own this edition</small></span></Label>
-                <Label className={draft.status === "wanted" ? "status-choice selected wanted" : "status-choice"}><RadioGroupItem value="wanted" /><span><strong>Wantlist</strong><small>I’m looking for this</small></span></Label>
-              </RadioGroup>
+              <FilmField
+                key={editorRun}
+                title={draft.title}
+                year={draft.year}
+                chosen={draftFilm}
+                films={FILM_LIBRARY}
+                note={draftNote}
+                renderCover={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
+                onPick={(film) => setDraft((current) => ({ ...current, title: film.title, year: String(film.year), director: film.director, genre: film.genre, cover: "" }))}
+                onType={(value) => setDraft((current) => ({ ...current, ...value }))}
+              />
             </div>
-
-            <div className="form-section">
-              <span className="form-section-label">Film</span>
-              <div className="field-grid film-fields">
-                <div className="form-field field-title"><Label htmlFor="title">Title</Label><Input id="title" required value={draft.title} onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))} placeholder="e.g. Come and See" /></div>
-                <div className="form-field"><Label htmlFor="year">Year</Label><Input id="year" type="number" min="1880" max="2100" inputMode="numeric" value={draft.year} onChange={(event) => setDraft((current) => ({ ...current, year: event.target.value }))} placeholder="1985" /></div>
-              </div>
-              <datalist id="genre-options">{uniqueSorted(FILM_LIBRARY.map((film) => film.genre)).map((value) => <option key={value} value={value} />)}</datalist>
-              <datalist id="director-options">{directorOptions(FILM_LIBRARY.map((film) => film.director)).map((value) => <option key={value} value={value} />)}</datalist>
-            </div>
-
-            <div className="form-section">
-              <span className="form-section-label">Edition</span>
-              <div className="field-grid">
-                <div className="form-field"><Label htmlFor="format">Format</Label><NativeSelect id="format" value={draft.format} onChange={(event) => setDraft((current) => ({ ...current, format: event.target.value }))}>{FORMATS.filter((value) => value !== "All").map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></div>
-                <div className="form-field"><Label htmlFor="packaging">Packaging</Label><NativeSelect id="packaging" value={draft.packaging} onChange={(event) => setDraft((current) => ({ ...current, packaging: event.target.value }))}>{PACKAGINGS.filter((value) => value !== "All").map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></div>
-                <div className="form-field"><Label htmlFor="region">Region</Label><NativeSelect id="region" value={draft.region} onChange={(event) => setDraft((current) => ({ ...current, region: event.target.value }))}><NativeSelectOption value="">Unknown / not listed</NativeSelectOption>{regionOptions(draft.format, draft.region).map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}</NativeSelect></div>
-                <div className="form-field"><Label htmlFor="label">Label / distributor</Label><Input id="label" value={draft.label} onChange={(event) => setDraft((current) => ({ ...current, label: event.target.value }))} placeholder="Criterion, Arrow, Second Sight…" /></div>
-                <div className="form-field field-wide"><Label htmlFor="edition">Edition name</Label><Input id="edition" value={draft.edition} onChange={(event) => setDraft((current) => ({ ...current, edition: event.target.value }))} placeholder="Director’s cut, 4K remaster…" /></div>
-              </div>
-              {needsMultiRegion(draft.region) && <p className="region-help">Region {draft.region} discs may need a multi-region player in Australia.</p>}
+            <div className="form-section form-essentials">
+              <ChipGroup name="format" legend="Format" options={[...FORMATS.filter((value) => value !== "All"), ...(FORMATS.includes(draft.format) ? [] : [draft.format])].filter(Boolean).map((value) => ({ id: value, label: value }))} value={draft.format} onChange={chooseFormat} />
+              {draft.status === "owned" && <ChipGroup name="condition" legend="Condition" hint="optional" options={CONDITIONS.filter((entry) => !entry.hidden || entry.id === draft.condition)} value={draft.condition} onChange={(id) => setDraft((current) => ({ ...current, condition: id as ConditionId }))} onClear={() => setDraft((current) => ({ ...current, condition: "" }))} />}
+              <ChipGroup name="status" legend={editingId ? "In" : "Add to"} options={[{ id: "owned", label: "Collection" }, { id: "wanted", label: "Wantlist" }]} value={draft.status} onChange={(id) => setDraft((current) => ({ ...current, status: id as ShelfStatus }))} />
             </div>
 
             <details className="form-more" open={moreOpen} onToggle={(event) => setMoreOpen(event.currentTarget.open)}>
-            <summary>{editingId ? "More details" : "Add details"}<small>Price, condition, notes, cover, director, special features</small></summary>
+            <summary>{editingId ? "More details" : "Add details"}<small>{draftExtras || "Label, region, price, notes, cover. All optional."}</small></summary>
+            <div className="form-section"><span className="form-section-label">Edition</span>
+              <div className="field-grid">
+                <div className="form-field"><Label htmlFor="packaging">Packaging</Label><NativeSelect id="packaging" value={draft.packaging} onChange={(event) => setDraft((current) => ({ ...current, packaging: event.target.value }))}>{packagingsFor(draft.format, draft.packaging).map((value) => <NativeSelectOption key={value} value={value}>{value}</NativeSelectOption>)}</NativeSelect></div>
+                <div className="form-field"><Label htmlFor="region">{draft.format === "VHS" ? "TV system" : "Region"}</Label><NativeSelect id="region" value={draft.region} onChange={(event) => setDraft((current) => ({ ...current, region: event.target.value }))}><NativeSelectOption value="">Unknown / not listed</NativeSelectOption>{regionOptions(draft.format, draft.region).map((option) => <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>)}</NativeSelect></div>
+                <div className="form-field"><Label htmlFor="label">Label / distributor</Label><Input id="label" value={draft.label} onChange={(event) => setDraft((current) => ({ ...current, label: event.target.value }))} placeholder="Criterion, Arrow, Second Sight…" /></div>
+                <div className="form-field field-wide"><Label htmlFor="edition">Edition name</Label><Input id="edition" value={draft.edition} onChange={(event) => setDraft((current) => ({ ...current, edition: event.target.value }))} placeholder="Director’s cut, 4K remaster…" /></div>
+              </div>
+              {regionWarning(draft.region) && <p className="region-help">{regionWarning(draft.region)}</p>}
+            </div>
+
             <div className="form-section"><span className="form-section-label">Credits</span>
+              <datalist id="genre-options">{uniqueSorted(FILM_LIBRARY.map((film) => film.genre)).map((value) => <option key={value} value={value} />)}</datalist>
+              <datalist id="director-options">{directorOptions(FILM_LIBRARY.map((film) => film.director)).map((value) => <option key={value} value={value} />)}</datalist>
               <div className="field-grid">
                 <div className="form-field"><Label htmlFor="genre">Genre</Label><Input id="genre" list="genre-options" value={draft.genre} onChange={(event) => setDraft((current) => ({ ...current, genre: event.target.value }))} placeholder="Drama" /></div>
                 <div className="form-field field-wide"><Label htmlFor="director">Director</Label><Input id="director" list="director-options" value={draft.director} onChange={(event) => setDraft((current) => ({ ...current, director: event.target.value }))} placeholder="Director name" /></div>
@@ -1878,12 +1926,12 @@ export default function Home() {
               <div className="field-grid">
                 <div className="form-field"><Label htmlFor="country">Country</Label><Input id="country" value={draft.country} onChange={(event) => setDraft((current) => ({ ...current, country: event.target.value }))} placeholder="Australia, UK, Japan…" /></div>
                 <div className="form-field"><Label htmlFor="pressingYear">Pressing year</Label><Input id="pressingYear" type="number" min="1900" max="2100" inputMode="numeric" value={draft.pressingYear} onChange={(event) => setDraft((current) => ({ ...current, pressingYear: event.target.value }))} placeholder="2019" /></div>
-                <div className="form-field"><Label htmlFor="discCount">Discs</Label><Input id="discCount" type="number" min="1" max="30" inputMode="numeric" value={draft.discCount} onChange={(event) => setDraft((current) => ({ ...current, discCount: event.target.value }))} placeholder="1" /></div>
+                <div className="form-field"><Label htmlFor="discCount">{draft.format === "VHS" ? "Tapes" : "Discs"}</Label><Input id="discCount" type="number" min="1" max="30" inputMode="numeric" value={draft.discCount} onChange={(event) => setDraft((current) => ({ ...current, discCount: event.target.value }))} placeholder="1" /></div>
                 <div className="form-field field-wide"><Label htmlFor="extras">Special features <span>one per line</span></Label><Textarea id="extras" rows={4} value={draft.extras} onChange={(event) => setDraft((current) => ({ ...current, extras: event.target.value }))} placeholder="Audio commentary&#10;Deleted scenes&#10;Booklet" /></div>
               </div>
             </div>
 
-            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div><div className="form-field"><Label htmlFor="condition">Condition</Label><NativeSelect id="condition" value={draft.condition} onChange={(event) => setDraft((current) => ({ ...current, condition: event.target.value as DraftItem["condition"] }))}><NativeSelectOption value="">Not set</NativeSelectOption><NativeSelectOption value="new">New</NativeSelectOption><NativeSelectOption value="used">Second-hand</NativeSelectOption></NativeSelect></div><div className="form-field"><Label htmlFor="store">Bought from</Label><Input id="store" list="store-options" maxLength={60} value={draft.source} onChange={(event) => setDraft((current) => ({ ...current, source: event.target.value }))} placeholder="eBay, Amazon, iMusic…" autoComplete="off" /><datalist id="store-options">{storeOptions.map((store) => <option key={store} value={store} />)}</datalist></div><div className="form-field"><Label htmlFor="worth">Worth now (AUD)</Label><Input id="worth" type="number" min="0" step="0.01" inputMode="decimal" value={draft.value} onChange={(event) => setDraft((current) => ({ ...current, value: event.target.value }))} placeholder="Optional" aria-describedby="worth-hint" /><p id="worth-hint" className="field-hint">What it would sell for today. Used for your collection value.</p></div></div></div>}
+            {draft.status === "owned" && <div className="form-section"><span className="form-section-label">Purchase</span><div className="field-grid"><div className="form-field"><Label htmlFor="price">Price paid (AUD)</Label><Input id="price" type="number" min="0" step="0.01" inputMode="decimal" value={draft.price} onChange={(event) => setDraft((current) => ({ ...current, price: event.target.value }))} placeholder="0.00" /></div><div className="form-field"><Label htmlFor="date">Date bought</Label><Input id="date" type="date" value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></div><div className="form-field"><Label htmlFor="store">Bought from</Label><Input id="store" list="store-options" maxLength={60} value={draft.source} onChange={(event) => setDraft((current) => ({ ...current, source: event.target.value }))} placeholder="eBay, Amazon, iMusic…" autoComplete="off" /><datalist id="store-options">{storeOptions.map((store) => <option key={store} value={store} />)}</datalist></div><div className="form-field"><Label htmlFor="worth">Worth now (AUD)</Label><Input id="worth" type="number" min="0" step="0.01" inputMode="decimal" value={draft.value} onChange={(event) => setDraft((current) => ({ ...current, value: event.target.value }))} placeholder="Optional" aria-describedby="worth-hint" /><p id="worth-hint" className="field-hint">What it would sell for today. Used for your collection value.</p></div></div></div>}
 
             <div className="form-section">
               <span className="form-section-label">Notes &amp; artwork</span>
@@ -1919,7 +1967,7 @@ export default function Home() {
 
             <div className="editor-actions">
               {editingId && <Button type="button" variant="ghost" className="delete-trigger" onClick={() => setDeleteOpen(true)}><Trash2 /> Remove</Button>}
-              <div className="editor-actions-right">{/* First in the form, so Enter means this one. */}<Button type="submit" className="order-last">{editingId ? "Save changes" : draft.status === "wanted" ? "Add to wantlist" : "Add to collection"}</Button>{!editingId && scannedCode ? <Button type="submit" variant="outline" value="scan-next">Add &amp; scan next</Button> : <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button>}</div>
+              <div className="editor-actions-right">{/* First in the form, so Enter means this one. */}<Button type="submit" className="order-last">{editingId ? "Save changes" : draft.status === "wanted" ? "Add to wantlist" : "Add to collection"}</Button>{editingId ? <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button> : scannedCode ? <Button type="submit" variant="outline" value="scan-next">Add &amp; scan next</Button> : <Button type="submit" variant="outline" value="add-next">Add &amp; next</Button>}</div>
             </div>
           </form>
         </SheetContent>

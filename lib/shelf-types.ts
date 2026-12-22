@@ -2,6 +2,7 @@
 // pages in components/ can use them without importing the page.
 export type ShelfStatus = "owned" | "wanted";
 export type ItemCondition = "new" | "used";
+export type ItemGrade = "sealed" | "like-new" | "good" | "fair" | "poor" | "ex-rental";
 
 export type DiscItem = {
   id: string;
@@ -19,6 +20,8 @@ export type DiscItem = {
   value?: number;
   // New (sealed / bought new) or second-hand. Optional.
   condition?: ItemCondition;
+  // The finer state behind it (lib/conditions.ts). Optional.
+  grade?: ItemGrade;
   // Where it was bought: "eBay", "Amazon", "iMusic", a shop, "Gift"...
   source?: string;
   date: string;
@@ -34,3 +37,8 @@ export type DiscItem = {
   extras: string;
   addedAt: number;
 };
+
+/** "2 discs", "1 tape". */
+export function countLabel({ format, discCount }: Pick<DiscItem, "format" | "discCount">) {
+  return `${discCount} ${format === "VHS" ? "tape" : "disc"}${discCount === "1" ? "" : "s"}`;
+}

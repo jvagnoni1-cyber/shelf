@@ -9,7 +9,8 @@
 // device wins, except that an edit beats a delete.
 //
 // Pure functions only: lib/cloud-client.ts does the network calls.
-import type { DiscItem, ItemCondition, ShelfStatus } from "./shelf-types";
+import { gradeFrom } from "./conditions";
+import type { DiscItem, ItemCondition, ItemGrade, ShelfStatus } from "./shelf-types";
 
 export type EditionRow = {
   id: string;
@@ -33,6 +34,7 @@ export type EditionRow = {
   price: number | null;
   worth: number | null;
   condition: ItemCondition | null;
+  grade?: ItemGrade | null; // only once supabase/grades.sql has been run
   source: string;
   bought_on: string;
   notes: string;
@@ -58,7 +60,7 @@ const money = (value: unknown) => (typeof value === "number" && Number.isFinite(
 // they were added on (they live in that device's IndexedDB).
 const BUNDLED = /^\/posters\/[a-f0-9]{16}\.(jpg|png|webp)$/;
 
-export function toEditionRow(item: DiscItem): EditionRow {
+export function toEditionRow(item: DiscItem, graded = false): EditionRow {
   const year = typeof item.year === "number" && Number.isInteger(item.year) && item.year >= 1870 && item.year <= 2100 ? item.year : null;
   return {
     id: clip(item.id, 64),
@@ -82,6 +84,7 @@ export function toEditionRow(item: DiscItem): EditionRow {
     price: money(item.price),
     worth: money(item.value),
     condition: item.condition === "new" || item.condition === "used" ? item.condition : null,
+    ...(graded ? { grade: gradeFrom(item.grade, item.condition) ?? null } : {}),
     source: clip(item.source, 60),
     bought_on: clip(item.date, 20),
     notes: clip(item.notes, 5000),
@@ -107,6 +110,8 @@ export function fromEditionRow(row: EditionRow, local?: DiscItem): DiscItem {
     price: row.price ?? undefined,
     value: row.worth ?? undefined,
     condition: row.condition ?? undefined,
+    // Without the column the account cannot know the grade: keep this device's.
+    grade: gradeFrom("grade" in row ? row.grade : local?.grade, row.condition),
     source: row.source || undefined,
     date: row.bought_on || "",
     notes: row.notes || "",
@@ -140,6 +145,7 @@ export const rowHash = (row: EditionRow) => {
   const rest: Record<string, unknown> = { ...row };
   delete rest.deleted;
   delete rest.updated_at;
+  if (!rest.grade) delete rest.grade; // so rows from before grades hash the same
   return hashOf(rest);
 };
 const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
@@ -156,6 +162,9 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
   const localById = new Map(local.map((item) => [item.id, item]));
   const remoteById = new Map(remote.map((row) => [row.id, row]));
   const ids = new Set([...localById.keys(), ...remoteById.keys(), ...Object.keys(base)]);
+  // Sending a column the database lacks would fail the whole sync, so grades
+  // go up only after a row has come down with one.
+  const graded = remote.some((row) => "grade" in row);
   const nextBase: SyncBase["editions"] = {};
   const upserts: EditionRow[] = [];
   const taken = new Map<string, DiscItem | null>(); // id -> remote version (null = removed)
@@ -165,7 +174,7 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
     const L = localById.get(id);
     const R = remoteById.get(id);
     const B = base[id];
-    const lRow = L ? toEditionRow(L) : null;
+    const lRow = L ? toEditionRow(L, graded) : null;
     const lHash = lRow ? rowHash(lRow) : null;
     const rLive = R && !R.deleted ? R : null;
     const rHash = rLive ? rowHash(rLive) : null;
@@ -178,7 +187,7 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
     }
     if (localChanged && (!remoteChanged || L)) {
       if (lRow) upserts.push(lRow);
-      else if (rLive) upserts.push({ ...toEditionRow(fromEditionRow(rLive)), deleted: true, price: null, worth: null, notes: "", source: "", bought_on: "", condition: null });
+      else if (rLive) upserts.push({ ...toEditionRow(fromEditionRow(rLive), graded), deleted: true, price: null, worth: null, notes: "", source: "", bought_on: "", condition: null, ...(graded ? { grade: null } : {}) });
       continue;
     }
     if (remoteChanged) {

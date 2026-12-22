@@ -366,3 +366,11 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - Wording: "Add to collection/wantlist" (was "Add to shelf"), spine hint, value card. Empty Collection offers Scan and Import. Darker band behind the Home tabs.
 - Left for the owner to decide: name, hero, "Shelf" vocabulary, share image, visual direction, privacy/contact pages, TMDB commercial licence.
 - Seen live: the `barcodes` table does not exist in Supabase yet (`supabase/barcodes.sql` not run).
+
+## v12.37 — add in a few taps, finer conditions, VHS
+
+- Add form: film (`components/film-field.tsx`, picks from the library via `lib/film-search.ts`, shared with the scanner), format, condition, Collection/Wantlist (`components/chip-group.tsx`). Everything else is under "Add details". Format starts as the last one added. "Add & next" saves and clears for the next one. Warns when you already own the film.
+- Conditions: `lib/conditions.ts`. `condition` stays new/used (database check, value estimates); the finer answer is `grade`. "Second-hand" shows only on copies already saved that way.
+- Grade sync needs `supabase/grades.sql`. `mergeEditions` sends grades only after a pulled row has a `grade` key, so sync works with or without the column; until then grades stay on the device. Grades are private.
+- VHS: format, tape cases, PAL/NTSC/SECAM instead of regions, thicker spine with its own cap, stats, sort, CSV and barcode names. The library has no VHS release data.
+- Owner still to run in Supabase: `supabase/barcodes.sql`, `supabase/grades.sql`.

@@ -1,5 +1,6 @@
 "use client";
 
+import { conditionLabel } from "@/lib/conditions";
 import { Pencil, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CollectionValue, ValueSource } from "@/lib/collection-value";
@@ -89,7 +90,7 @@ export function CollectionValuePage({ value, showSpending, onToggleSpending, onB
                   <span className="value-top-cover" aria-hidden="true">{renderCover(item)}</span>
                   <span className="value-top-text">
                     <strong>{item.title}</strong>
-                    <span>{[item.year, item.label, item.format, item.condition && CONDITION_LABEL[item.condition], item.edition].filter(Boolean).join(" · ")}</span>
+                    <span>{[item.year, item.label, item.format, conditionLabel(item), item.edition].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="value-top-worth">
                     <strong>{Math.round(low) === Math.round(high) ? exact.format(high) : range(low, high, whole)}</strong>

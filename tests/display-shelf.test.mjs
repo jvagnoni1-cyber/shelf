@@ -16,5 +16,6 @@ test("spines follow the owned edition: Criterion label first, then format", () =
   assert.equal(spineStyleFor("4K UHD", ""), "uhd");
   assert.equal(spineStyleFor("Blu-ray", "Arrow"), "bluray");
   assert.equal(spineStyleFor("DVD", ""), "dvd");
+  assert.equal(spineStyleFor("VHS", "Criterion"), "vhs");
   assert.equal(spineStyleFor(undefined, undefined), "plain");
 });

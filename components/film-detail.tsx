@@ -7,10 +7,12 @@ import { Accession, DetailBack, DetailMissing, PosterTile, type PosterFilm } fro
 import { Button } from "@/components/ui/button";
 import { StarRating } from "@/components/star-rating";
 import type { FilmReference } from "@/app/film-library";
+import { conditionLabel } from "@/lib/conditions";
 import { filmKey } from "@/lib/film-keys";
+import { regionLabel } from "@/lib/regions";
 import { ROLE_ORDER, catalogueNumber, creditsSource, filmPeople, getCredits, posterVariants, similarFilms } from "@/lib/people";
 import { useFilmCredits } from "@/lib/use-credits";
-import type { DiscItem, ShelfStatus } from "@/lib/shelf-types";
+import { countLabel, type DiscItem, type ShelfStatus } from "@/lib/shelf-types";
 import { moviePosterDbSearchUrl } from "@/lib/poster-search";
 
 export function FilmDetail({
@@ -117,7 +119,7 @@ export function FilmDetail({
                   {item.status === "owned" && <Accession kind="acc" number={accessionFor(item)} />}
                   <strong>{item.edition || item.format || "Edition"}</strong>
                   <span>
-                    {[item.status === "wanted" ? "Wantlist" : "Collection", item.label, item.country, item.pressingYear, item.discCount && `${item.discCount} disc${item.discCount === "1" ? "" : "s"}`, item.format, item.packaging, item.region && `Region ${item.region}`]
+                    {[item.status === "wanted" ? "Wantlist" : "Collection", item.label, item.country, item.pressingYear, item.discCount && countLabel(item), item.format, item.packaging, item.region && regionLabel(item.region), conditionLabel(item)]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>

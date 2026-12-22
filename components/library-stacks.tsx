@@ -11,7 +11,7 @@ import { caseInfo, DEFAULT_SPINE_DESIGN, MovieSpine, type SpineDesign } from "./
 
 export type StackBook = ShelfBook & { id: string; group?: string };
 
-const FORMAT_NAME: Record<ReturnType<typeof spineStyleFor>, string> = { criterion: "Criterion", uhd: "4K UHD", bluray: "Blu-ray", dvd: "DVD", plain: "" };
+const FORMAT_NAME: Record<ReturnType<typeof spineStyleFor>, string> = { criterion: "Criterion", uhd: "4K UHD", bluray: "Blu-ray", dvd: "DVD", vhs: "VHS", plain: "" };
 
 function StackSpine({ book, design, selected, onSelect }: { book: StackBook; design: SpineDesign; selected: boolean; onSelect: () => void }) {
   const style = spineStyleFor(book.format, book.label);

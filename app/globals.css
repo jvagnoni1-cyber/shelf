@@ -685,6 +685,7 @@ input:focus-visible {
 .format-blu-ray,
 .format-3d-blu-ray { border-color: var(--teal); color: var(--teal); }
 .format-4k-uhd { background: var(--ink); border-color: var(--rule-strong); color: #0b0b0d; }
+.format-vhs { border-color: #d8703a; color: #f0a274; }
 .format-dvd { border-color: var(--input); color: var(--ink-soft); }
 .format-box-set { border-color: var(--gold); color: var(--gold); }
 .genre-badge { border-style: dashed; }
@@ -2712,3 +2713,36 @@ body { overflow-x: clip; }
 .is-home .catalogue-tabs-list [data-slot="tabs-trigger"], .is-home .tab-count { color: #dededf; }
 .edition-form .status-picker { grid-template-columns: 1fr 1fr; }
 @media (max-width: 430px) { .edition-form .status-choice { padding-inline: 10px; } }
+
+/* v12.37 Add in three taps: film, format, condition. VHS. */
+.edition-form .chip-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.chip-group legend { margin-bottom: 9px; padding: 0; color: var(--ink); font-size: .9rem; font-weight: 700; }
+.chip-group legend span { color: var(--ink-soft); font-size: .78rem; font-weight: 400; }
+.form-essentials { display: grid; gap: 22px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { position: relative; cursor: pointer; }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chip span { display: grid; place-items: center; min-height: 42px; padding: 0 15px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: .9rem; font-weight: 600; }
+.chip:hover span { border-color: var(--ink-soft); }
+.chip input:checked + span { border-color: var(--ink); background: var(--ink); color: var(--background); }
+.chip input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
+.chip-clear { min-height: 42px; padding: 0 8px; color: var(--ink-soft); font-size: .84rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.film-chosen { display: flex; align-items: center; gap: 14px; }
+.film-chosen-cover { flex: none; width: 58px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 6px; box-shadow: var(--poster-shadow); }
+.film-chosen-cover > * { width: 100%; height: 100%; }
+.film-chosen > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.film-chosen strong { color: var(--ink); font: 700 1.1rem/1.2 var(--display); }
+.film-chosen div > span { color: var(--ink-soft); font-size: .86rem; }
+.film-chosen small, .film-hits + .field-hint { color: #e6bd62; font-size: .82rem; }
+.film-chosen > button { min-height: 44px; padding: 0 6px; color: var(--ink); font-size: .88rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.film-hits { margin-top: 10px; }
+.editor-added { display: flex; align-items: center; gap: 8px; margin: 18px 0 0; color: var(--ink); font-size: .9rem; }
+.editor-added svg { width: 18px; height: 18px; color: #6fcf97; }
+/* A tape: square, matte box, with a printed card sleeve instead of a glossy insert. */
+.shell-vhs .ms-case { border-radius: 2px; background: #060606; padding-inline: 2px; }
+.shell-vhs .ms-insert { border-radius: 1px; }
+.shell-vhs .ms-refl { background: linear-gradient(90deg, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, .02) 5%, rgba(255, 255, 255, 0) 30%, rgba(0, 0, 0, .06) 70%, rgba(0, 0, 0, .36) 100%); }
+.hdr-vhs { gap: 0; background: linear-gradient(180deg, #f3ead6, #dccfb2); color: #15120d; box-shadow: inset 0 -3px 0 #c8502a, inset 0 -5px 0 #e3a13a; }
+.hdr-vhs .hdr-main { font-weight: 800; font-size: clamp(7px, 26cqw, 14px); letter-spacing: .02em; }
+.hdr-vhs .hdr-sub { font-size: clamp(3.5px, 9cqw, 5.5px); letter-spacing: .08em; }
+.editor-sheet > .editor-scan { z-index: 0; }
