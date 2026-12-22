@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Bookmark, ExternalLink, Plus } from "lucide-react";
+import { Bookmark, Check, ExternalLink, Package, Plus } from "lucide-react";
 
 import { Accession, DetailBack, DetailMissing, PosterTile, type PosterFilm } from "@/components/detail-shared";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { CopyPanel } from "@/components/your-copy";
 import { StarRating } from "@/components/star-rating";
 import type { FilmReference } from "@/app/film-library";
 import { conditionLabel } from "@/lib/conditions";
+import { dayText } from "@/lib/copy-details";
+import { ownedFilms } from "@/lib/owned-films";
 import { filmKey } from "@/lib/film-keys";
 import { regionLabel } from "@/lib/regions";
 import { ROLE_ORDER, catalogueNumber, creditsSource, filmPeople, getCredits, posterVariants, similarFilms } from "@/lib/people";
@@ -30,6 +32,7 @@ export function FilmDetail({
   onEditItem,
   onEditCopy,
   onReturned,
+  onMarkWatched,
   accessionFor,
   chosenPoster,
   onChoosePoster,
@@ -48,6 +51,7 @@ export function FilmDetail({
   onEditItem: (item: DiscItem) => void;
   onEditCopy: (id: string) => void;
   onReturned: (id: string) => void;
+  onMarkWatched: (watched: string | undefined) => void;
   accessionFor: (item: DiscItem) => number | undefined;
   chosenPoster?: string;
   onChoosePoster: (path: string | null) => void;
@@ -55,9 +59,11 @@ export function FilmDetail({
 }) {
   const creditsLoaded = useFilmCredits(filmId);
   const editions = items.filter((item) => filmKey(item.title, item.year) === filmId);
+  const mine = ownedFilms(items).find((entry) => entry.key === filmId);
+  const boxes = mine?.copies.filter((copy) => copy.inBox).map((copy) => copy.item) ?? [];
   // A film typed in by hand is not in the library: build its page from the edition.
   const own = editions[0];
-  const details = filmPeople(filmId, own ? { title: own.title, year: own.year ?? 0, director: own.director || "", genre: own.genre || "", artworkUrl: own.cover || own.artworkUrl } : undefined);
+  const details = filmPeople(filmId, own ? { title: own.title, year: own.year ?? 0, director: own.director || "", genre: own.genre || "", artworkUrl: own.cover || own.artworkUrl } : mine ? { title: mine.title, year: mine.year ?? 0, director: "", genre: "", artworkUrl: "" } : undefined);
   if (!details) return <DetailMissing onBack={onBack} />;
 
   const { film, directors, cast, crew } = details;
@@ -136,9 +142,11 @@ export function FilmDetail({
               </li>
             ))}
           </ul>
-        ) : (
+        ) : !boxes.length && (
           <p className="detail-empty">Not on your shelf yet.</p>
         )}
+        {boxes.map((box) => <button key={box.id} type="button" className="in-box" onClick={() => onOpenFilm(filmKey(box.title, box.year))}><Package aria-hidden="true" /> In your box set <strong>{box.title}</strong></button>)}
+        {mine && <button type="button" className="seen-toggle" aria-pressed={Boolean(mine.watched)} onClick={() => onMarkWatched(mine.watched ? undefined : "yes")}><Check aria-hidden="true" /> {!mine.watched ? "Mark as watched" : mine.watched === "yes" ? "Watched" : `Watched ${dayText(mine.watched)}`}</button>}
       </section>
 
       {posterChoices.length > 1 && (

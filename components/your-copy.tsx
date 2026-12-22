@@ -1,8 +1,11 @@
 "use client";
 
-import { Camera, HandHelping, MapPin, X } from "lucide-react";
+import { Camera, HandHelping, MapPin, Plus, X } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { cleanCopy, COPY_LIMITS, isOverdue, loanText, PHOTOS_MAX, today, type CopyDetails } from "../lib/copy-details";
+import { BOX_MAX, cleanCopy, COPY_LIMITS, hasStory, isOverdue, loanText, PHOTOS_MAX, today, type BoxFilm, type CopyDetails } from "../lib/copy-details";
+import { filmKey } from "../lib/film-keys";
+import { searchFilms } from "../lib/film-search";
+import { looksBoxed } from "../lib/owned-films";
 import { usePhotos } from "../lib/copy-photos";
 import { imageFileToDataUrl } from "../lib/read-image";
 import type { DiscItem } from "../lib/shelf-types";
@@ -19,12 +22,13 @@ export function CopyPanel({ item, title, onEdit, onReturn }: { item: DiscItem; t
   const photos = usePhotos(copy?.photos);
   const [open, setOpen] = useState<number | null>(null);
   const shown = open === null ? undefined : photos[open];
-  if (!copy) return <button type="button" className="copy-start" onClick={onEdit}><Camera aria-hidden="true" /><span><strong>Tell its story</strong><small>Where you found it, photos, where it&rsquo;s kept, and who has borrowed it.</small></span></button>;
+  if (!copy || !hasStory(copy)) return <button type="button" className="copy-start" onClick={onEdit}><Camera aria-hidden="true" /><span><strong>Tell its story</strong><small>Where you found it, photos, where it&rsquo;s kept, and who has borrowed it.</small></span></button>;
   return (
     <section className="copy-panel" aria-label={`Your copy of ${title}`}>
       {copy.lent && <p className={isOverdue(copy.lent) ? "copy-loan overdue" : "copy-loan"}><HandHelping aria-hidden="true" /><span><strong>Lent to {copy.lent.to}</strong>{loanText(copy.lent) && <small>{loanText(copy.lent)}</small>}</span><button type="button" onClick={onReturn}>It&rsquo;s back</button></p>}
       {photos.length > 0 && <ul className="copy-photos">{photos.map((photo, index) => <li key={photo.ref}><button type="button" onClick={() => setOpen(index)} aria-label={`Photo ${index + 1} of ${photos.length}`}><img src={photo.src} alt="" /></button></li>)}</ul>}
       {copy.why && <p className="copy-why">{copy.why}</p>}
+      {copy.films && <p className="copy-box"><strong>In the box</strong> {copy.films.map((film) => film.title).join(", ")}</p>}
       {(copy.found || copy.from || copy.place) && <dl className="copy-facts">
         {copy.found && <div><dt>Found</dt><dd>{copy.found}</dd></div>}
         {copy.from && <div><dt>From</dt><dd>{copy.from}</dd></div>}
@@ -43,20 +47,23 @@ export function CopyPanel({ item, title, onEdit, onReturn }: { item: DiscItem; t
   );
 }
 
-export function CopySheet({ item, places, onSave, onClose }: { item: DiscItem | undefined; places: string[]; onSave: (id: string, copy: CopyDetails | undefined) => Promise<void>; onClose: () => void }) {
+type Library = { title: string; year: number }[];
+export function CopySheet({ item, films, places, onSave, onClose }: { item: DiscItem | undefined; films: Library; places: string[]; onSave: (id: string, copy: CopyDetails | undefined) => Promise<void>; onClose: () => void }) {
   return (
     <Sheet open={Boolean(item)} onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent className="editor-sheet" side="right">
         <SheetHeader className="editor-header"><SheetTitle>Your copy</SheetTitle><SheetDescription>{item ? [item.title, item.edition || item.format].filter(Boolean).join(" · ") : ""}. Only you see this.</SheetDescription></SheetHeader>
-        {item && <CopyForm key={item.id} item={item} places={places} onSave={onSave} onClose={onClose} />}
+        {item && <CopyForm key={item.id} item={item} films={films} places={places} onSave={onSave} onClose={onClose} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function CopyForm({ item, places, onSave, onClose }: { item: DiscItem; places: string[]; onSave: (id: string, copy: CopyDetails | undefined) => Promise<void>; onClose: () => void }) {
+function CopyForm({ item, films, places, onSave, onClose }: { item: DiscItem; films: Library; places: string[]; onSave: (id: string, copy: CopyDetails | undefined) => Promise<void>; onClose: () => void }) {
   const [draft, setDraft] = useState(() => ({ found: item.copy?.found ?? "", from: item.copy?.from ?? "", why: item.copy?.why ?? "", place: item.copy?.place ?? "", to: item.copy?.lent?.to ?? "", on: item.copy?.lent?.on || today(), due: item.copy?.lent?.due ?? "" }));
   const [photos, setPhotos] = useState<string[]>(item.copy?.photos ?? []);
+  const [box, setBox] = useState<BoxFilm[]>(item.copy?.films ?? []);
+  const [boxed, setBoxed] = useState(() => looksBoxed(item));
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const pictures = new Map(usePhotos(photos).map((photo) => [photo.ref, photo.src]));
@@ -76,11 +83,12 @@ function CopyForm({ item, places, onSave, onClose }: { item: DiscItem; places: s
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy("Saving…");
-    await onSave(item.id, cleanCopy({ ...draft, lent: draft.to.trim() ? { to: draft.to, on: draft.on, due: draft.due } : undefined, photos }));
+    await onSave(item.id, cleanCopy({ ...draft, lent: draft.to.trim() ? { to: draft.to, on: draft.on, due: draft.due } : undefined, photos, films: box, watched: item.copy?.watched }));
     onClose();
   }
   return (
     <form className="edition-form copy-form" onSubmit={save}>
+      {boxed ? <BoxFilms box={box} films={films} onChange={setBox} /> : <button type="button" className="copy-boxed" onClick={() => setBoxed(true)}>Is it a box set? List the films inside</button>}
       <div className="form-section"><span className="form-section-label">Its story</span>
         <div className="form-field"><Label htmlFor="copy-found">Where you found it</Label><Input {...field("found")} maxLength={COPY_LIMITS.found} placeholder="A market in Fitzroy, 2019" autoComplete="off" /></div>
         <div className="form-field"><Label htmlFor="copy-from">Who it&rsquo;s from</Label><Input {...field("from")} maxLength={COPY_LIMITS.from} placeholder="Dad, a swap with Sam…" autoComplete="off" /></div>
@@ -103,6 +111,23 @@ function CopyForm({ item, places, onSave, onClose }: { item: DiscItem; places: s
       </div>
       <div className="editor-actions"><div className="editor-actions-right"><Button type="submit" className="order-last" disabled={Boolean(busy)}>{busy === "Saving…" ? busy : "Save"}</Button><Button type="button" variant="outline" onClick={onClose}>Cancel</Button></div></div>
     </form>
+  );
+}
+
+// The films in a box set, found in the library or typed in.
+function BoxFilms({ box, films, onChange }: { box: BoxFilm[]; films: Library; onChange: (box: BoxFilm[]) => void }) {
+  const [term, setTerm] = useState("");
+  const inside = new Set(box.map((film) => filmKey(film.title, film.year)));
+  const typed = term.trim();
+  const matches = searchFilms(films, typed, 8).filter((film) => !inside.has(filmKey(film.title, film.year))).slice(0, 5);
+  const add = (film: BoxFilm) => { onChange([...box, film]); setTerm(""); document.getElementById("copy-box")?.focus(); };
+  return (
+    <div className="form-section"><span className="form-section-label">Films in the box</span>
+      {box.length > 0 && <ol className="copy-box-list">{box.map((film) => <li key={filmKey(film.title, film.year)}><span>{film.title}{film.year ? ` (${film.year})` : ""}</span><button type="button" aria-label={`Take out ${film.title}`} onClick={() => onChange(box.filter((entry) => entry !== film))}><X aria-hidden="true" /></button></li>)}</ol>}
+      {box.length < BOX_MAX && <div className="form-field"><Label htmlFor="copy-box">Add a film</Label><Input id="copy-box" value={term} maxLength={120} placeholder="Title" autoComplete="off" onChange={(event) => setTerm(event.target.value)} onKeyDown={(event) => { if (event.key !== "Enter") return; event.preventDefault(); if (matches[0]) add({ title: matches[0].title, year: matches[0].year }); }} />
+        {typed.length > 1 && <ul className="copy-box-matches">{matches.map((film) => <li key={filmKey(film.title, film.year)}><button type="button" onClick={() => add({ title: film.title, year: film.year })}><Plus aria-hidden="true" /> {film.title} ({film.year})</button></li>)}{!inside.has(filmKey(typed)) && <li><button type="button" onClick={() => add({ title: typed })}><Plus aria-hidden="true" /> Add &ldquo;{typed}&rdquo; as typed</button></li>}</ul>}</div>}
+      <small>Shelf then counts these films as yours when it picks one for tonight or looks for doubles.</small>
+    </div>
   );
 }
 

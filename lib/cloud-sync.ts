@@ -10,7 +10,7 @@
 //
 // Pure functions only: lib/cloud-client.ts does the network calls.
 import { gradeFrom } from "./conditions";
-import { mergeCopy, syncedCopy, type SyncedCopy } from "./copy-details";
+import { mergeCopy, syncedCopy, syncedViewing, type SyncedCopy, type Viewing } from "./copy-details";
 import type { DiscItem, ItemCondition, ItemGrade, ShelfStatus } from "./shelf-types";
 
 export type EditionRow = {
@@ -37,6 +37,7 @@ export type EditionRow = {
   condition: ItemCondition | null;
   grade?: ItemGrade | null; // only once supabase/grades.sql has been run
   copy_details?: SyncedCopy | null; // only once supabase/copy-details.sql has been run
+  viewing?: Viewing | null; // only once supabase/viewing.sql has been run
   source: string;
   bought_on: string;
   notes: string;
@@ -62,7 +63,7 @@ const money = (value: unknown) => (typeof value === "number" && Number.isFinite(
 // they were added on (they live in that device's IndexedDB).
 const BUNDLED = /^\/posters\/[a-f0-9]{16}\.(jpg|png|webp)$/;
 
-export function toEditionRow(item: DiscItem, graded = false, storied = false): EditionRow {
+export function toEditionRow(item: DiscItem, graded = false, storied = false, viewed = false): EditionRow {
   const year = typeof item.year === "number" && Number.isInteger(item.year) && item.year >= 1870 && item.year <= 2100 ? item.year : null;
   return {
     id: clip(item.id, 64),
@@ -88,6 +89,7 @@ export function toEditionRow(item: DiscItem, graded = false, storied = false): E
     condition: item.condition === "new" || item.condition === "used" ? item.condition : null,
     ...(graded ? { grade: gradeFrom(item.grade, item.condition) ?? null } : {}),
     ...(storied ? { copy_details: syncedCopy(item.copy) } : {}),
+    ...(viewed ? { viewing: syncedViewing(item.copy) } : {}),
     source: clip(item.source, 60),
     bought_on: clip(item.date, 20),
     notes: clip(item.notes, 5000),
@@ -127,7 +129,7 @@ export function fromEditionRow(row: EditionRow, local?: DiscItem): DiscItem {
     extras: row.extras || "",
     addedAt: Number(row.added_at) || 0,
     // The same for its story; photos are only ever this device's.
-    copy: "copy_details" in row ? mergeCopy(row.copy_details, local?.copy) : local?.copy,
+    copy: mergeCopy(row, local?.copy),
   };
 }
 
@@ -155,6 +157,7 @@ function hashed(row: EditionRow) {
   // Left out when empty, so rows from before these columns hash the same.
   if (row.grade) fields.grade = row.grade;
   if (row.copy_details) fields.copy_details = row.copy_details;
+  if (row.viewing) fields.viewing = row.viewing;
   return fields;
 }
 // Before 12.47 the owner's id was hashed too for rows that came down, so they
@@ -178,6 +181,7 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
   // go up only after a row has come down with one.
   const graded = remote.some((row) => "grade" in row);
   const storied = remote.some((row) => "copy_details" in row);
+  const viewed = remote.some((row) => "viewing" in row);
   const nextBase: SyncBase["editions"] = {};
   const upserts: EditionRow[] = [];
   const taken = new Map<string, DiscItem | null>(); // id -> remote version (null = removed)
@@ -187,7 +191,7 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
     const L = localById.get(id);
     const R = remoteById.get(id);
     const B = base[id];
-    const lRow = L ? toEditionRow(L, graded, storied) : null;
+    const lRow = L ? toEditionRow(L, graded, storied, viewed) : null;
     const lHash = lRow ? rowHash(lRow) : null;
     const rLive = R && !R.deleted ? R : null;
     const rHash = rLive ? rowHash(rLive) : null;
@@ -200,11 +204,17 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
     }
     if (localChanged && (!remoteChanged || L)) {
       if (lRow) upserts.push(lRow);
-      else if (rLive) upserts.push({ ...toEditionRow(fromEditionRow(rLive), graded), deleted: true, price: null, worth: null, notes: "", source: "", bought_on: "", condition: null, ...(graded ? { grade: null } : {}), ...(storied ? { copy_details: null } : {}) });
+      else if (rLive) upserts.push({ ...toEditionRow(fromEditionRow(rLive), graded), deleted: true, price: null, worth: null, notes: "", source: "", bought_on: "", condition: null, ...(graded ? { grade: null } : {}), ...(storied ? { copy_details: null } : {}), ...(viewed ? { viewing: null } : {}) });
       continue;
     }
     if (remoteChanged) {
-      if (rLive) { taken.set(id, fromEditionRow(rLive, L)); nextBase[id] = { hash: rHash as string, at: rLive.updated_at }; }
+      if (rLive) {
+        const item = fromEditionRow(rLive, L);
+        taken.set(id, item);
+        // Of what was kept, not what came: anything this version drops must
+        // not look like a change made here and be sent back without it.
+        nextBase[id] = { hash: rowHash(toEditionRow(item, graded, storied, viewed)), at: rLive.updated_at };
+      }
       else taken.set(id, null);
       pulled++;
       continue;

@@ -1,7 +1,7 @@
 "use client";
 
 import { conditionLabel } from "@/lib/conditions";
-import { Pencil, Wallet } from "lucide-react";
+import { ArrowRight, Pencil, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CollectionValue, ValueSource } from "@/lib/collection-value";
 import type { DiscItem } from "@/lib/shelf-types";
@@ -23,13 +23,14 @@ const CONDITION_LABEL = { new: "New", used: "Second-hand", unknown: "Condition n
 const range = (low: number, high: number, format: Intl.NumberFormat) => (Math.round(low) === Math.round(high) ? format.format(high) : `${format.format(low)}–${format.format(high)}`);
 const TOP_COUNT = 12;
 
-export function CollectionValuePage({ value, showSpending, onToggleSpending, onBack, onEdit, renderCover }: {
+export function CollectionValuePage({ value, showSpending, onToggleSpending, onBack, onEdit, onInsurance, renderCover }: {
   value: CollectionValue;
   // Spending is private by default: the page leads with what the collection is worth.
   showSpending: boolean;
   onToggleSpending: () => void;
   onBack: () => void;
   onEdit: (item: DiscItem) => void;
+  onInsurance: () => void;
   renderCover: (item: DiscItem) => ReactNode;
 }) {
   const estimated = value.count - value.sources.yours;
@@ -137,6 +138,8 @@ export function CollectionValuePage({ value, showSpending, onToggleSpending, onB
 
         </div>}
       </section>
+
+      {value.count > 0 && <button type="button" className="value-teaser" onClick={onInsurance}><span className="value-teaser-text"><span className="value-teaser-kicker">For your records</span><span className="account-teaser-title">Make an insurance list</span><span className="value-teaser-meta">Every edition with what you paid or say it&rsquo;s worth, to print or save.</span></span><ArrowRight aria-hidden="true" /></button>}
 
       <p className="value-note">Prices are in AUD and stay on this device. Automatic prices (from sales on other sites, or what other Shelf users paid) are planned for a later version.</p>
     </section>

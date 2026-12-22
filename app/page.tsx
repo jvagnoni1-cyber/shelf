@@ -4,7 +4,7 @@ import {
   Bookmark,
   Check,
   CirclePlus,
-  Disc3,
+  Dices, Disc3,
   Download,
   ExternalLink,
   Film,
@@ -71,6 +71,9 @@ import { NewsPage, NewsTeaser } from "../components/news";
 import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../components/coming-soon";
 import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
+import { DoublesPage, TonightPage } from "../components/tonight";
+import { InsurancePage } from "../components/insurance-page";
+import { findDoubles, markWatched, ownedFilms, type OwnedFilm } from "../lib/owned-films";
 import { CopySheet, LoansPanel } from "../components/your-copy";
 import { cleanCopy, fillCopy, isWhere, loansOf, placesOf, type CopyDetails } from "../lib/copy-details";
 import { freshPhotos, loadPhotos, storePhotos } from "../lib/copy-photos";
@@ -93,7 +96,7 @@ import { markWelcomeSeen, Welcome, welcomeSeen, type WelcomeAction } from "../co
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "curated"; id: string } | { kind: "shared"; id: string } | { kind: "explore"; tab: ExploreTab } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "curated"; id: string } | { kind: "shared"; id: string } | { kind: "explore"; tab: ExploreTab } | { kind: "tonight" } | { kind: "doubles" } | { kind: "insurance" } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
@@ -101,6 +104,8 @@ function parseRoute(hash: string): AppRoute {
   if (curated && isShelfId(curated[2])) return { kind: curated[1] === "s" ? "shared" : "curated", id: curated[2] };
   const explore = hash.match(/^#\/explore(?:\/(following|saved))?\/?$/);
   if (explore) return { kind: "explore", tab: (explore[1] ?? "all") as ExploreTab };
+  const plain = hash.match(/^#\/(tonight|doubles|insurance)\/?$/);
+  if (plain) return { kind: plain[1] as "tonight" | "doubles" | "insurance" };
   if (/^#\/profile\/?$/.test(hash)) return { kind: "profile" };
   if (/^#\/people\/?$/.test(hash)) return { kind: "people" };
   if (/^#\/news\/?$/.test(hash)) return { kind: "news" };
@@ -214,7 +219,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.47";
+const APP_VERSION = "12.48";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -709,6 +714,10 @@ export default function Home() {
   }
   function openSharedShelf(id: string) {
     window.location.hash = `/s/${id}`;
+    window.scrollTo({ top: 0 });
+  }
+  function openPage(page: "tonight" | "doubles" | "insurance") {
+    window.location.hash = `/${page}`;
     window.scrollTo({ top: 0 });
   }
   function openExplore(tab: ExploreTab = "all") {
@@ -1494,6 +1503,9 @@ export default function Home() {
     const photos = copy?.photos ? await storePhotos(copy.photos) : undefined;
     setItems((current) => current.map((item) => item.id === id ? { ...item, copy: cleanCopy({ ...copy, photos }) } : item));
   }
+  function setWatched(key: string, watched: string | undefined) {
+    setItems((current) => markWatched(current, key, watched));
+  }
   function returned(id: string) {
     setItems((current) => current.map((item) => item.id === id ? { ...item, copy: cleanCopy({ ...item.copy, lent: undefined }) } : item));
   }
@@ -1510,7 +1522,7 @@ export default function Home() {
     const rows = [...(status === "wanted" ? wantedItems : ownedItems)].sort((a, b) => a.addedAt - b.addedAt);
     if (!rows.length) return;
 
-    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", ...(status === "owned" ? ["Edition rating"] : []), "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from", "Where found", "Given by", "Why kept", "Stored at", "Lent to", "Lent on"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
+    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", ...(status === "owned" ? ["Edition rating"] : []), "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from", "Where found", "Given by", "Why kept", "Stored at", "Lent to", "Lent on", "Watched", "Films in the box"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
     const values = rows.map((item, index) => [
       index + 1,
       item.title,
@@ -1528,7 +1540,7 @@ export default function Home() {
       item.discCount,
       item.extras,
       item.price,
-      ...(status === "owned" ? [item.value, conditionLabel(item), item.source, item.copy?.found, item.copy?.from, item.copy?.why, item.copy?.place, item.copy?.lent?.to, item.copy?.lent?.on] : []),
+      ...(status === "owned" ? [item.value, conditionLabel(item), item.source, item.copy?.found, item.copy?.from, item.copy?.why, item.copy?.place, item.copy?.lent?.to, item.copy?.lent?.on, item.copy?.watched, item.copy?.films?.map((film) => film.title).join("; ")] : []),
       item.date,
       item.notes,
       isUploadedImage(item.artworkUrl) ? "Uploaded image" : "",
@@ -1664,6 +1676,15 @@ export default function Home() {
   const ownedKeys = useMemo(() => new Set(ownedItems.map((item) => filmKey(item.title, item.year))), [ownedItems]);
   const myCopies = useMemo(() => items.map((item) => ({ title: item.title, year: item.year, status: item.status, format: item.format, label: item.label, cover: item.cover, artwork: item.artworkUrl })), [items]);
   const myName = account.profile?.username ?? "";
+  // Films rather than copies (12.48): tonight's pick, what is watched, doubles.
+  const myFilms = useMemo(() => ownedFilms(items), [items]);
+  const unwatched = myFilms.filter((film) => !film.watched).length;
+  const doubleCount = useMemo(() => { const found = findDoubles(items); return found.boxed.length + found.copies.length; }, [items]);
+  const genreOf = useCallback((film: OwnedFilm) => film.copies.find((copy) => !copy.inBox && copy.item.genre)?.item.genre || LIBRARY_BY_KEY.get(film.key)?.genre || "", []);
+  const renderOwned = (film: OwnedFilm) => {
+    const own = film.copies.find((copy) => !copy.inBox)?.item;
+    return <CoverImage title={film.title} year={film.year} artworkUrl={own?.artworkUrl || libraryArtworkByFilm.get(film.key)} cover={own?.cover} />;
+  };
   // The account's name is the profile name once signed in.
   const accountName = account.profile?.display_name ?? "";
   const accountSave = account.saveProfile;
@@ -1778,6 +1799,7 @@ export default function Home() {
           onEditItem={openItemEditor}
           onEditCopy={setCopyId}
           onReturned={returned}
+          onMarkWatched={(watched) => setWatched(route.key, watched)}
           accessionFor={(item) => ownedOrder.get(item.id)}
           chosenPoster={posterChoices[route.key]}
           onChoosePoster={(path) => setPosterChoices((current) => {
@@ -1811,6 +1833,7 @@ export default function Home() {
           onToggleSpending={toggleSpending}
           onBack={openProfile}
           onEdit={openItemEditor}
+          onInsurance={() => openPage("insurance")}
           renderCover={(item) => <CoverImage title={item.title} year={item.year} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(filmKey(item.title, item.year))} cover={item.cover} />}
         />}
         {route.kind === "settings" && <section className="settings-page" aria-labelledby="settings-title">
@@ -1896,6 +1919,14 @@ export default function Home() {
             <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} onExplore={() => openExplore()} />
 
             {ownedItems.length > 0 && <section className="home-section profile-teasers">
+              <button type="button" className="value-teaser" onClick={() => openPage("tonight")}>
+                <span className="value-teaser-text"><span className="value-teaser-kicker">Tonight</span><span className="account-teaser-title">Pick a film to watch</span><span className="value-teaser-meta">{unwatched === myFilms.length ? "And keep track of what you’ve watched" : unwatched ? `${unwatched} not watched yet` : "You’ve watched them all"}</span></span>
+                <ArrowRight aria-hidden="true" />
+              </button>
+              <button type="button" className="value-teaser" onClick={() => openPage("doubles")}>
+                <span className="value-teaser-text"><span className="value-teaser-kicker">Overlaps</span><span className="account-teaser-title">Doubles and box sets</span><span className="value-teaser-meta">{doubleCount ? `${doubleCount} ${doubleCount === 1 ? "film" : "films"} you have more than once` : "Find films you own twice"}</span></span>
+                <ArrowRight aria-hidden="true" />
+              </button>
               <button type="button" className="value-teaser" onClick={openReport}>
                 <span className="value-teaser-text">
                   <span className="value-teaser-kicker">Collector&rsquo;s report</span>
@@ -1927,6 +1958,9 @@ export default function Home() {
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray, 4K or VHS edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
         </div>}
+        {route.kind === "tonight" && <TonightPage films={myFilms} genreOf={genreOf} renderCover={renderOwned} onMark={setWatched} onOpenFilm={openFilm} onBack={leaveRoute} />}
+        {route.kind === "doubles" && <DoublesPage items={items} renderCover={renderOwned} onOpenFilm={openFilm} onEditBox={setCopyId} onBack={openProfile} />}
+        {route.kind === "insurance" && hydrated && <InsurancePage items={items} name={profileName} onBack={openValue} />}
         {route.kind === "soon" && <ComingSoonPage discs={upcoming} status={news.status} labels={newsLabels} onBack={() => changeTab("home")} onOpenFilm={openFilm} onWant={wantUpcoming} renderCover={upcomingCover} />}
         {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
         {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
@@ -1951,6 +1985,11 @@ export default function Home() {
                 </div>
               </div>
             </section>
+
+            {myFilms.length > 2 && <button type="button" className="value-teaser tonight-teaser" onClick={() => openPage("tonight")}>
+              <span className="value-teaser-text"><span className="value-teaser-kicker">Tonight</span><span className="account-teaser-title">What are we watching?</span><span className="value-teaser-meta">Let Shelf pick from your {myFilms.length} films.</span></span>
+              <Dices aria-hidden="true" />
+            </button>}
 
             {me && <FollowFeed me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenUser={openUser} onFindPeople={openPeople} />}
 
@@ -2172,7 +2211,7 @@ export default function Home() {
         </SheetContent>
       </Sheet>
 
-      <CopySheet item={items.find((item) => item.id === copyId)} places={places} onSave={saveCopy} onClose={() => setCopyId(null)} />
+      <CopySheet films={FILM_LIBRARY} item={items.find((item) => item.id === copyId)} places={places} onSave={saveCopy} onClose={() => setCopyId(null)} />
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove this edition?</AlertDialogTitle><AlertDialogDescription>{draft.title ? `${draft.title} will be removed from your ${draft.status === "wanted" ? "wantlist" : "collection"}.` : "This edition will be removed."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={deleteItem}>Remove</AlertDialogAction></AlertDialogFooter></AlertDialogContent>

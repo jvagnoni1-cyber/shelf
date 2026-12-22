@@ -417,6 +417,13 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Shelf cases**: `lib/shelf-cases.ts` saves the ten shelf films' format, label etc. in `bookends.cases`, so spines are right when the collection is hidden. `stateHash` ignores `cases` on purpose (a stale device must not look changed and overwrite a newer shelf); `casesAreOld` sends them when nothing else differs.
 - Next: step 2, curated shelves.
 
+## v12.48 — Tonight, watched, doubles, insurance list
+
+- `lib/owned-films.ts`: `ownedFilms` turns copies into films (a box set stands for `copy.films`), `markWatched`, `pickFilm`, `findDoubles`. Pages in `components/tonight.tsx` (`#/tonight`, `#/doubles`).
+- `CopyDetails` gained `watched` ("yes" or a day) and `films`. They sync in their own column, `viewing` (`supabase/viewing.sql`, also in `schema.sql`), because 12.47 drops unknown fields of `copy_details` and sends the row back. **New per-copy fields need a new column, not a new key.** Never public.
+- `mergeEditions` now fingerprints what it kept, not what came down, so a future unknown key can't bounce.
+- `lib/insurance.ts` + `components/insurance-page.tsx` (`#/insurance`): the owner's own numbers only, never the estimates. Print styles are at the end of `globals.css`; the document's own styles travel with the downloaded file.
+
 ## v12.47: your copy (story, photos, place, loan), and a sync fix
 
 - **Sync fix**: `rowHash` hashed every column of a downloaded row, including `user_id`, so editions that came down looked changed here and were sent back, sometimes over a newer edit. It now hashes a fixed list (`HASHED`); add new synced columns there (left out when empty). `oldPulledHash` recognises fingerprints saved by earlier versions.
