@@ -114,6 +114,8 @@ export function DisplayShelf({
   bookends = DEFAULT_BOOKENDS,
   design = DEFAULT_SPINE_DESIGN,
   ownerName,
+  label,
+  emptyHint = "Your shelf is empty. Add up to ten films with the Shelf button on any film.",
 }: {
   books: ShelfBook[];
   design?: SpineDesign;
@@ -121,6 +123,9 @@ export function DisplayShelf({
   onOpenFilm: (key: string) => void;
   // Someone else's shelf: their name, and none of the three below.
   ownerName?: string;
+  /** What the row is called, when it isn't someone's ten-film shelf. */
+  label?: string;
+  emptyHint?: string;
   onRemove?: (key: string) => void;
   onMove?: (key: string, direction: -1 | 1) => void;
   onBrowse?: () => void;
@@ -144,16 +149,18 @@ export function DisplayShelf({
   const [visitorLight, setVisitorLight] = useState<boolean | null>(null);
   const lit = onLight ? bookends.light : visitorLight ?? bookends.light;
   const canAdd = Boolean(onBrowse) && books.length < SHELF_LIMIT;
+  // Ten to a cabinet; a longer shelf fills one under another.
+  const rows = Array.from({ length: Math.max(1, Math.ceil(books.length / SHELF_LIMIT)) }, (_, tier) => books.slice(tier * SHELF_LIMIT, (tier + 1) * SHELF_LIMIT));
   const slots = books.length + (canAdd ? 1 : 0);
 
   return (
     <div className="display-shelf">
-      <div className={`shelf-unit${openBook ? " has-open" : ""}`} data-light={lit ? "on" : "off"} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
+      {rows.map((row, tier) => <div key={tier} className={`shelf-unit${openBook && row.includes(openBook) ? " has-open" : ""}`} data-light={lit ? "on" : "off"} style={{ "--n": rows.length > 1 ? SHELF_LIMIT : Math.max(slots, 1) } as CSSProperties}>
         <span className="shelf-cab off" aria-hidden="true" />
         <span className="shelf-cab on" aria-hidden="true" />
-        <ol className="shelf-row" aria-label={ownerName ? `${ownerName}'s shelf` : "Your shelf"}>
+        <ol className="shelf-row" start={tier * SHELF_LIMIT + 1} aria-label={`${label ?? (ownerName ? `${ownerName}'s shelf` : "Your shelf")}${rows.length > 1 ? `, row ${tier + 1} of ${rows.length}` : ""}`}>
           <li className="shelf-bookend left" aria-hidden="true"><BookendArt design={bookends.left} side="left" /></li>
-          {books.map((book) => (
+          {row.map((book) => (
             <Spine
               key={book.key}
               book={book}
@@ -164,7 +171,7 @@ export function DisplayShelf({
               buttonRef={(node) => { if (node) buttons.current.set(book.key, node); else buttons.current.delete(book.key); }}
             />
           ))}
-          {canAdd && (
+          {canAdd && tier === rows.length - 1 && (
             <li className="shelf-book shelf-slot">
               <button type="button" className="shelf-add" onClick={onBrowse} aria-label="Add films to your shelf">
                 <Plus aria-hidden="true" />
@@ -175,12 +182,12 @@ export function DisplayShelf({
           <li className="shelf-bookend right" aria-hidden="true"><BookendArt design={bookends.right} side="right" /></li>
         </ol>
         {out.map((entry) => {
-          const book = books.find((candidate) => candidate.key === entry.key);
+          const book = row.find((candidate) => candidate.key === entry.key);
           return book && <CasePull key={entry.key} film={{ ...book, id: book.key }} design={design} cover={renderCover(book)} from={() => buttons.current.get(entry.key)}
             width={(unit) => Math.min(236, Math.max(150, unit * 0.58))} place={standInCabinet} closing={entry.closing} onPutBack={putBack} onSettled={() => settled(entry.key)} />;
         })}
-        <div className="shelf-plank" aria-hidden="true"><span className="shelf-nameplate">{bookends.name.trim() || "The Collection"}</span></div>
-      </div>
+        <div className="shelf-plank" aria-hidden="true">{tier === rows.length - 1 && <span className="shelf-nameplate">{bookends.name.trim() || "The Collection"}</span>}</div>
+      </div>)}
 
       <button type="button" role="switch" aria-checked={lit} className="shelf-switch" onClick={() => (onLight ?? setVisitorLight)(!lit)}>
         {lit ? <Lightbulb aria-hidden="true" /> : <LightbulbOff aria-hidden="true" />} Cabinet light <span className="shelf-switch-track" aria-hidden="true" />
@@ -201,7 +208,7 @@ export function DisplayShelf({
           </div>
         </div>
       ) : (
-        <p className="shelf-hint">{books.length ? "Tap a spine to pull it out and see the details." : "Your shelf is empty. Add up to ten films with the Shelf button on any film."}</p>
+        <p className="shelf-hint">{books.length ? "Tap a spine to pull it out and see the details." : emptyHint}</p>
       )}
     </div>
   );

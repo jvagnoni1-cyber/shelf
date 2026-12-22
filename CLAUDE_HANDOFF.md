@@ -417,6 +417,16 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Shelf cases**: `lib/shelf-cases.ts` saves the ten shelf films' format, label etc. in `bookends.cases`, so spines are right when the collection is hidden. `stateHash` ignores `cases` on purpose (a stale device must not look changed and overwrite a newer shelf); `casesAreOld` sends them when nothing else differs.
 - Next: step 2, curated shelves.
 
+## v12.45: curated shelves
+
+- `lib/curated-shelves.ts` (types, limits, cleaning, merge; tested), `lib/use-curated-shelves.ts` (device storage and sync), `components/curated-shelves.tsx` (cards, owner's page and editor, shared page).
+- Up to 50 shelves of 30 films. Keys: `disc-archive:shelves:v1`, `disc-archive:shelves-sync:v1`. In the version 2 backup as `shelves`; restored ones come back private.
+- Routes: `#/shelves/<id>` (owner), `#/s/<id>` (shared, no account needed). Listed on Profile, under the ten-film shelf, and (public only) on public profiles.
+- Private by default; sharing needs an account and `supabase/curated-shelves.sql`. Without it the app says sharing isn't switched on and keeps shelves on the device.
+- `shelfHash` ignores case details, which follow the collection; own photos, prices and notes are never sent. A change on this device wins over one made elsewhere.
+- `run()` in the hook waits one microtask first: a page's effect runs before the hook has noted the latest shelves.
+- `DisplayShelf` stacks cabinets of ten. Bookend settings and spine design names moved to `lib/bookend-settings.ts` and `lib/spine-designs.ts` so tests can load them.
+
 ## v12.44 — taking a case off the shelf, folded bookends
 
 - `components/case-pull.tsx`: a CSS 3D box (spine, cover, edge, lid) that starts exactly over its spine, slides out, then turns to show the cover; reversed to put it back. Used by the cabinet (`display-shelf.tsx`) and the Collection's shelves view (`library-stacks.tsx`). `usePulled()` tracks what is out, so one case can go back while the next comes out. Web Animations API, one transform per frame from `frames()`; reduced motion skips it. The spine print is drawn at shelf size and scaled, so nothing on it jumps.

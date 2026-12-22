@@ -52,7 +52,7 @@ export function PrivacyPanel({ account }: { account: CloudAccount }) {
     <section className="settings-panel" id="settings-privacy" aria-labelledby="settings-privacy-title">
       <h2 id="settings-privacy-title">Who can see what</h2>
       {privacy.value === "unavailable" ? <p className="account-notice">These choices aren&rsquo;t switched on for this app yet. For now, people signed in to Shelf can see your collection, wantlist, shelf and ratings.</p> : <>
-        <p>For people on Shelf, and for anyone you send your shelf link.</p>
+        <p>For people on Shelf, and for anyone you send your shelf link. Each curated shelf has its own setting, on the shelf itself.</p>
         <PrivacyChoices privacy={privacy} />
       </>}
       <p className="account-privacy">What you paid, your notes, condition and where you bought things are never shown to anyone.</p>

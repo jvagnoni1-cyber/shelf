@@ -14,6 +14,7 @@ import { isSpineDesign } from "./movie-spine";
 import { bookendSettingsFrom } from "./bookends";
 import { DisplayShelf, ShelfStats, type ShelfBook } from "./display-shelf";
 import { shelfCase } from "../lib/shelf-cases";
+import { PublicShelves, type BookFor } from "./curated-shelves";
 import { averageOf, editionStars } from "../lib/edition-ratings";
 
 export type PosterArgs = { title: string; year?: number; artworkUrl?: string; cover?: string };
@@ -116,7 +117,10 @@ const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD
 // #/@<username>: someone's profile, shelf and collection, read-only. Without
 // an account (`me` missing) it shows only shelves whose owner turned on their
 // link, and no followers or worth.
-export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOpenFilm, onOpenOwnProfile, onBack, onSignIn, onStart }: {
+export function PublicProfilePage({ bookFromLink, onOpenShelf, username, me, renderPoster, filmForKey, onOpenFilm, onOpenOwnProfile, onBack, onSignIn, onStart }: {
+  /** A film on one of their shelves, as they have it. */
+  bookFromLink: BookFor;
+  onOpenShelf: (id: string) => void;
   username: string;
   me?: string;
   renderPoster: RenderPoster;
@@ -233,6 +237,8 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
           <ShelfStats books={shelfBooks} />
         </div>
       </section>}
+
+      <PublicShelves username={owner.username} name={name} signedIn={Boolean(me)} bookFor={bookFromLink} onOpen={onOpenShelf} />
 
       {hidden?.owned && hidden.wanted ? <p className="people-empty profile-hidden">{name} keeps their collection and wantlist private.</p> : <section className="home-section">
         <div className="home-section-heading">

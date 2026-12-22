@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useId } from "react";
+import { BOOKEND_DESIGNS, ENGRAVING_LIMIT, type BookendDesign, type BookendSettings } from "../lib/bookend-settings";
 
 // Bookend designs for the shelf page: original film-themed silhouettes, cut
 // from "metal" whose finish follows the shelf theme (--be-hi/mid/lo). Each is
@@ -9,37 +10,7 @@ import { useId } from "react";
 // plate on the right (x 74-80) and the base along the bottom (y 114-120). The
 // right bookend is the same drawing mirrored.
 
-export const BOOKEND_DESIGNS = [
-  ["classic", "Classic"],
-  ["camera", "Cine camera"],
-  ["reel", "Film reel"],
-  ["popcorn", "Popcorn"],
-  ["chair", "Director's chair"],
-  ["tv", "Retro TV"],
-  ["rocket", "Rocket"],
-  ["ghost", "Ghost"],
-] as const;
-export type BookendDesign = (typeof BOOKEND_DESIGNS)[number][0];
-// `light` (12.42) is the cabinet's light. It lives here because these settings
-// already travel with the shelf: saved, synced and shown to visitors.
-export type BookendSettings = { left: BookendDesign; right: BookendDesign; name: string; light: boolean };
-export const DEFAULT_BOOKENDS: BookendSettings = { left: "classic", right: "classic", name: "", light: true };
-export const ENGRAVING_LIMIT = 14;
-
-export function isBookendDesign(value: unknown): value is BookendDesign {
-  return BOOKEND_DESIGNS.some(([id]) => id === value);
-}
-
-export function bookendSettingsFrom(value: unknown): BookendSettings {
-  if (!value || typeof value !== "object") return DEFAULT_BOOKENDS;
-  const raw = value as Record<string, unknown>;
-  return {
-    left: isBookendDesign(raw.left) ? raw.left : "classic",
-    right: isBookendDesign(raw.right) ? raw.right : "classic",
-    name: typeof raw.name === "string" ? raw.name.slice(0, ENGRAVING_LIMIT) : "",
-    light: raw.light !== false,
-  };
-}
+export * from "../lib/bookend-settings";
 
 // Path helpers. Holes are extra sub-paths inside a shape drawn with evenodd.
 const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;

@@ -5,23 +5,14 @@ import {
   analysePoster, cachedColours, deepen, fallbackColour, knownLogo, logoInk, logoUrl, rememberLogo, richen, textOn,
   type SpineAssets, type SpineColours,
 } from "../lib/spine-colours";
+import type { SpineDesign } from "../lib/spine-designs";
 
 // The case on the shelf. One structure for every design: the case shell (its
 // plastic, height and thickness by format), the printed spine inside it (the
 // design the person chose), the format header, and a light reflection on top.
 // Designs only change the printed spine; the shelves around them stay put.
 
-export type SpineDesign = "cinematic" | "filmstrip" | "original" | "archive";
-export const DEFAULT_SPINE_DESIGN: SpineDesign = "cinematic";
-export const SPINE_DESIGNS: { id: SpineDesign; name: string; blurb: string }[] = [
-  { id: "cinematic", name: "Cinematic", blurb: "The poster, edge to edge" },
-  { id: "filmstrip", name: "Filmstrip", blurb: "Charcoal, with a strip of art" },
-  { id: "original", name: "Original", blurb: "The film's own logo and colour" },
-  { id: "archive", name: "Archive", blurb: "White, numbered like a library" },
-];
-export function isSpineDesign(value: unknown): value is SpineDesign {
-  return value === "cinematic" || value === "filmstrip" || value === "original" || value === "archive";
-}
+export * from "../lib/spine-designs";
 
 export type SpineFilm = {
   id: string; // stable per edition: picks the fallback colour

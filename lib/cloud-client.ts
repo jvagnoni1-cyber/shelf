@@ -1,6 +1,7 @@
 "use client";
 // Network calls for accounts, sync and following (Supabase). The library is
 // loaded only when accounts are used, so the first page stays light.
+import { cleanShelf, toShelfRow, type CuratedShelf, type RemoteShelfRow } from "./curated-shelves";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./cloud-config";
 import type { EditionRow, RemoteEditionRow, RemoteStateRow, StateRow } from "./cloud-sync";
@@ -172,6 +173,57 @@ export async function sharedShelf(username: string): Promise<SharedShelf | null>
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("That shelf didn't load. Try again in a moment.");
   return await response.json() as SharedShelf | null;
+}
+
+// ---- Curated shelves (12.45). Missing until supabase/curated-shelves.sql has
+// been run; everything else works without it.
+const NOT_THERE = new Set(["42P01", "PGRST205", "PGRST202"]);
+export async function fetchMyShelves(userId: string): Promise<RemoteShelfRow[] | "unavailable"> {
+  const client = await cloud();
+  const { data, error } = await client.from("curated_shelves").select("id, title, description, films, theme, design, bookends, visibility, made_at, deleted, updated_at").eq("user_id", userId).limit(1000);
+  if (error) {
+    if (NOT_THERE.has(error.code)) return "unavailable";
+    throw new Error(friendlyError(error));
+  }
+  return data as RemoteShelfRow[];
+}
+/** The server's time for it, or null when that id is another account's. */
+export async function saveShelf(shelf: CuratedShelf): Promise<string | null> {
+  const client = await cloud();
+  const { data, error } = await client.from("curated_shelves").upsert(toShelfRow(shelf), { onConflict: "id" }).select("updated_at").single();
+  if (error) {
+    if (error.code === "42501") return null;
+    throw new Error(friendlyError(error));
+  }
+  return (data as { updated_at: string }).updated_at;
+}
+export type OpenShelf = { shelf: CuratedShelf; username: string; displayName: string; profileOpen: boolean };
+/** Someone's shelf from its link; null when it is private, gone or unknown. */
+export async function openShelf(id: string, signedIn: boolean): Promise<OpenShelf | null> {
+  const found = await shelfCall("curated_shelf", { shelf_id: id }, signedIn) as Record<string, unknown> | null;
+  const shelf = cleanShelf(found);
+  return shelf && found ? { shelf, username: String(found.username ?? ""), displayName: String(found.display_name ?? ""), profileOpen: found.profile_open === true } : null;
+}
+export async function publicShelves(username: string, signedIn: boolean): Promise<CuratedShelf[]> {
+  const found = await shelfCall("public_shelves", { name: username }, signedIn);
+  return (Array.isArray(found) ? found : []).map(cleanShelf).filter((shelf): shelf is CuratedShelf => Boolean(shelf));
+}
+async function shelfCall(name: string, args: Record<string, string>, signedIn: boolean): Promise<unknown> {
+  if (!cloudConfigured) return null;
+  if (signedIn) {
+    const client = await cloud();
+    const { data, error } = await client.rpc(name, args);
+    if (error) {
+      if (NOT_THERE.has(error.code)) return null;
+      throw new Error(friendlyError(error));
+    }
+    return data;
+  }
+  // Visitors: a plain request, so the accounts library isn't loaded.
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" }, body: JSON.stringify(args) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("That shelf didn't load. Try again in a moment.");
+  return response.json();
 }
 
 // ---- Own collection

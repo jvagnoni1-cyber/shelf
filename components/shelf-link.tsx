@@ -13,7 +13,9 @@ export function shelfLinkFor(username: string) {
 /** Opens the share menu with the link, or copies it where there is none.
  * Resolves to a message for the page ("" when there is nothing to say). */
 export async function shareShelfLink(username: string): Promise<string> {
-  const url = shelfLinkFor(username);
+  return shareLink(shelfLinkFor(username));
+}
+export async function shareLink(url: string): Promise<string> {
   // Computers have share menus too, but copying is what people expect there.
   if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
     try {
@@ -23,15 +25,15 @@ export async function shareShelfLink(username: string): Promise<string> {
       if (error instanceof DOMException && error.name === "AbortError") return "";
     }
   }
-  return copyShelfLink(username);
+  return copyLink(url);
 }
 
-async function copyShelfLink(username: string): Promise<string> {
+export async function copyLink(url: string): Promise<string> {
   try {
-    await navigator.clipboard.writeText(shelfLinkFor(username));
+    await navigator.clipboard.writeText(url);
     return "Link copied.";
   } catch {
-    return `Your link: ${shelfLinkFor(username)}`;
+    return `Your link: ${url}`;
   }
 }
 
@@ -77,7 +79,7 @@ export function ShelfLinkPanel({ account }: { account: CloudAccount }) {
           <p className="shelf-link-address">{shelfLinkFor(username)}</p>
           <div className="backup-actions">
             <Button type="button" onClick={async () => setMessage(await shareShelfLink(username))}><Share2 aria-hidden="true" /> Share link</Button>
-            <Button type="button" variant="outline" onClick={async () => setMessage(await copyShelfLink(username))}><Link2 aria-hidden="true" /> Copy</Button>
+            <Button type="button" variant="outline" onClick={async () => setMessage(await copyLink(shelfLinkFor(username)))}><Link2 aria-hidden="true" /> Copy</Button>
           </div>
         </>}
       </>}

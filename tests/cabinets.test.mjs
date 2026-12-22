@@ -16,7 +16,7 @@ test("every cabinet style has its light-on and light-off picture in both sizes",
 });
 
 test("the cabinet light is on unless someone turned it off, and is saved with the bookends", async () => {
-  const bookends = await readFile(path.join(root, "components/bookends.tsx"), "utf8");
+  const bookends = await readFile(path.join(root, "lib/bookend-settings.ts"), "utf8");
   assert.match(bookends, /name: "", light: true \}/);
   assert.match(bookends, /light: raw\.light !== false/, "shelves saved before the switch are lit");
   assert.match(await readFile(path.join(root, "app/page.tsx"), "utf8"), /onLight=\{\(light\) => changeBookends\(\{ light \}\)\}/);

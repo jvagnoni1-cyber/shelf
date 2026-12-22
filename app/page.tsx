@@ -72,6 +72,9 @@ import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../componen
 import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
 import { AccountPrompt, TrialCount } from "../components/account-prompt";
+import { CuratedShelfPage, MyShelves, SharedShelfPage } from "../components/curated-shelves";
+import { bookFromFilm, filmFromBook, isShelfId, SHELF_LOOKS, type ShelfFilm, type ShelfLook } from "../lib/curated-shelves";
+import { useCuratedShelves } from "../lib/use-curated-shelves";
 import { PrivacyPanel } from "../components/privacy-choices";
 import { shelfCases } from "../lib/shelf-cases";
 import { trialRoom } from "../lib/trial";
@@ -85,10 +88,12 @@ import { markWelcomeSeen, Welcome, welcomeSeen, type WelcomeAction } from "../co
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "curated"; id: string } | { kind: "shared"; id: string } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
+  const curated = hash.match(/^#\/(shelves|s)\/([A-Za-z0-9]+)\/?$/);
+  if (curated && isShelfId(curated[2])) return { kind: curated[1] === "s" ? "shared" : "curated", id: curated[2] };
   if (/^#\/profile\/?$/.test(hash)) return { kind: "profile" };
   if (/^#\/people\/?$/.test(hash)) return { kind: "people" };
   if (/^#\/news\/?$/.test(hash)) return { kind: "news" };
@@ -195,14 +200,14 @@ const SHELF_KEY = "disc-archive:shelf:v1";
 const SPENDING_KEY = "disc-archive:show-spending:v1";
 // New in 12.16: the shelf page's style.
 const SHELF_THEME_KEY = "disc-archive:shelf-theme:v1";
-const SHELF_THEMES = [["den", "The Den"], ["gallery", "Gallery"], ["noir", "Noir"], ["neon", "Neon Room"]] as const;
-type ShelfTheme = (typeof SHELF_THEMES)[number][0];
+const SHELF_THEMES = SHELF_LOOKS;
+type ShelfTheme = ShelfLook;
 const isShelfTheme = (value: unknown): value is ShelfTheme => SHELF_THEMES.some(([id]) => id === value);
 const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.44";
+const APP_VERSION = "12.45";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -690,6 +695,14 @@ export default function Home() {
   }
   function openShelf() {
     window.location.hash = "/shelf";
+    window.scrollTo({ top: 0 });
+  }
+  function openCurated(id: string) {
+    window.location.hash = `/shelves/${id}`;
+    window.scrollTo({ top: 0 });
+  }
+  function openSharedShelf(id: string) {
+    window.location.hash = `/s/${id}`;
     window.scrollTo({ top: 0 });
   }
   function openValue() {
@@ -1507,7 +1520,7 @@ export default function Home() {
   function downloadBackup() {
     let unreadableData: string | null = null;
     try { if (!canSave.current) unreadableData = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("items"); } catch {}
-    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour: shelf.slice(0, 4), shelf, posterChoices, unreadableData };
+    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour: shelf.slice(0, 4), shelf, shelves: curated.shelves, posterChoices, unreadableData };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -1542,7 +1555,8 @@ export default function Home() {
         const restoredShelf = Array.isArray(data.shelf) ? data.shelf : data.topFour;
         if (Array.isArray(restoredShelf) && !shelf.length) setShelf(canonicalKeyList(restoredShelf.filter((value: unknown): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
       }
-      setBackupMessage(`Restored ${added} entries. Existing entries were kept.`);
+      const shelvesBack = Array.isArray(data) ? 0 : curated.restore(data.shelves);
+      setBackupMessage(`Restored ${added} entries${shelvesBack ? ` and ${shelvesBack} curated ${shelvesBack === 1 ? "shelf, set" : "shelves, set"} to private` : ""}. Existing entries were kept.`);
     } catch (error) {
       setBackupMessage(error instanceof Error ? error.message : "Unable to restore this backup.");
     }
@@ -1588,6 +1602,25 @@ export default function Home() {
     else if (action === "friends") openPeople();
     else openSettingsAt("settings-appearance");
   }
+  // Curated shelves (12.45). Each film shows the edition owned here, if any.
+  const bookForFilm = useCallback((film: ShelfFilm): ShelfBook => {
+    const known = filmReferenceByKey.get(film.key);
+    return known ? shelfBookFor(film.key, known) : bookFromFilm(film);
+  }, [filmReferenceByKey, shelfBookFor]);
+  const refreshFilm = useCallback((film: ShelfFilm) => filmReferenceByKey.has(film.key) ? filmFromBook(bookForFilm(film)) : film, [filmReferenceByKey, bookForFilm]);
+  const bookForLibrary = useCallback((film: { title: string; year: number }) => { const key = filmKey(film.title, film.year); return shelfBookFor(key, filmReferenceByKey.get(key) ?? LIBRARY_BY_KEY.get(key) as FilmReference); }, [filmReferenceByKey, shelfBookFor]);
+  // Someone else's shelf shows their editions, never this device's.
+  const bookFromLink = useCallback((film: ShelfFilm) => bookFromFilm(film, libraryArtworkByFilm.get(film.key)), [libraryArtworkByFilm]);
+  const ownedBooks = useMemo(() => {
+    if (route.kind !== "curated") return [];
+    const newest = [...ownedItems].sort((a, b) => b.addedAt - a.addedAt);
+    return [...new Set(newest.map((item) => filmKey(item.title, item.year)))].flatMap((key) => { const film = filmReferenceByKey.get(key); return film ? [shelfBookFor(key, film)] : []; });
+  }, [route.kind, ownedItems, filmReferenceByKey, shelfBookFor]);
+  const curated = useCuratedShelves({ hydrated, userId: me, lastSynced: account.lastSynced, refreshFilm });
+  function newCurated() {
+    const id = curated.create({ theme: shelfTheme, design: spineDesign, bookends: { ...bookends, name: "", light: true } });
+    if (id) openCurated(id);
+  }
   // The account's name is the profile name once signed in.
   const accountName = account.profile?.display_name ?? "";
   const accountSave = account.saveProfile;
@@ -1603,6 +1636,7 @@ export default function Home() {
     const film = filmReferenceByKey.get(key);
     return film ? { title: film.title, year: film.year || undefined, artworkUrl: libraryArtworkByFilm.get(key) ?? film.artworkUrl } : undefined;
   }, [filmReferenceByKey, libraryArtworkByFilm]);
+  const renderBookCover = useCallback((book: ShelfBook) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />, []);
   const renderPoster = useCallback((film: PosterArgs) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} cover={film.cover} />, []);
 
   const sortOptions = tab === "library"
@@ -1678,8 +1712,13 @@ export default function Home() {
               {shelfCandidates.map((book) => <li key={book.key}><button type="button" onClick={() => toggleShelf(book.key)}><span className="sr-only">Put {book.title} on the shelf</span><CoverImage title={book.title} year={book.year} cover={book.coverSrc} /><span className="den-wings-add" aria-hidden="true"><Plus /></span><span className="den-wings-title" aria-hidden="true">{book.title}</span></button></li>)}
             </ul>
           </section>}
+          <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} />
           <p className="den-note">{shelfBooks.length >= SHELF_LIMIT ? "The shelf is full. Take a film off to make room." : "Add any film with the Shelf button on its page. An edition you own shows its own cover."}</p>
         </section>}
+        {route.kind === "curated" && <CuratedShelfPage key={route.id} id={route.id} curated={curated} account={account} bookFor={bookForFilm} bookForLibrary={bookForLibrary} owned={ownedBooks} films={FILM_LIBRARY}
+          renderCover={renderBookCover} onOpenFilm={openFilm} onBack={openProfile} onAccount={() => openSettingsAt("account-title")} />}
+        {route.kind === "shared" && <SharedShelfPage key={route.id} id={route.id} signedIn={Boolean(me)} bookFor={bookFromLink} renderCover={renderBookCover} onOpenFilm={openFilm} onOpenUser={openUser}
+          onStart={() => changeTab("home")} onSignIn={() => openSettingsAt("account-title")} />}
         {route.kind === "film" && <FilmDetail
           filmId={route.key}
           items={items}
@@ -1744,7 +1783,7 @@ export default function Home() {
             <div><h2 id="settings-backup">Backup &amp; restore</h2><p>Your collection, ratings and shelf are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
             <div className="backup-actions"><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button></div>
             <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
-            <p className="results-note">Backup includes both lists, editions, ratings, your shelf, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
+            <p className="results-note">Backup includes both lists, editions, ratings, your shelf, curated shelves, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
             {backupMessage && <p role="status">{backupMessage}</p>}
           </section>
           <section className="settings-panel" aria-labelledby="settings-import">
@@ -1805,6 +1844,8 @@ export default function Home() {
             </button>}
           </section>
 
+            <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} />
+
             {ownedItems.length > 0 && <section className="home-section profile-teasers">
               <button type="button" className="value-teaser" onClick={openReport}>
                 <span className="value-teaser-text">
@@ -1840,7 +1881,7 @@ export default function Home() {
         {route.kind === "soon" && <ComingSoonPage discs={upcoming} status={news.status} labels={newsLabels} onBack={() => changeTab("home")} onOpenFilm={openFilm} onWant={wantUpcoming} renderCover={upcomingCover} />}
         {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
         {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
-        {route.kind === "user" && <PublicProfilePage key={route.username} username={route.username} me={me || undefined} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} onSignIn={openSettings} onStart={() => changeTab("home")} />}
+        {route.kind === "user" && <PublicProfilePage key={route.username} bookFromLink={bookFromLink} onOpenShelf={openSharedShelf} username={route.username} me={me || undefined} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} onSignIn={openSettings} onStart={() => changeTab("home")} />}
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
         {tab === "home" ? (
@@ -1959,7 +2000,7 @@ export default function Home() {
         </>}
       </main>
 
-      <InstallBanner hidden={editorOpen || scanOpen || welcomeOpen || route.kind === "settings" || (route.kind === "user" && !me)} />
+      <InstallBanner hidden={editorOpen || scanOpen || welcomeOpen || route.kind === "settings" || ((route.kind === "user" || route.kind === "shared") && !me)} />
       <Welcome open={welcomeOpen} name={account.profile?.display_name || account.profile?.username || ""} onClose={() => setWelcomeOpen(false)} onAction={welcomeAction} userId={me || undefined} />
       <AccountPrompt open={promptOpen} count={items.length} onClose={() => setPromptOpen(false)} onSignUp={openSignUp} />
 
