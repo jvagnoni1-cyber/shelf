@@ -374,3 +374,11 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - Grade sync needs `supabase/grades.sql`. `mergeEditions` sends grades only after a pulled row has a `grade` key, so sync works with or without the column; until then grades stay on the device. Grades are private.
 - VHS: format, tape cases, PAL/NTSC/SECAM instead of regions, thicker spine with its own cap, stats, sort, CSV and barcode names. The library has no VHS release data.
 - Owner still to run in Supabase: `supabase/barcodes.sql`, `supabase/grades.sql`.
+
+## v12.38 — collector's report
+
+- `#/report` (`components/collection-report-page.tsx`), opened from the profile. Figures come from `lib/collection-report.ts` (pure, tested): formats and labels count copies; directors, decades and genres count films once. Formats, directors and genres open the collection filtered.
+- No activity calendar or date-added figures: the owner doesn't want them.
+- Director portraits: `scripts/bundle-faces.mjs` writes `public/data/faces/<shard>.json` (base64 WebP, 256 files, 15 MB), matched through a film each person directed. Run it again after the library grows. Packed because Cloudflare allows 20,000 files and the build is at about 17,400.
+- Format colours are fixed per format and checked for colour-blind separation on the dark surface; keep `FORMAT_COLOURS` order.
+- "Share as picture" draws a 1080×1920 PNG on the device (`lib/report-image.ts`); nothing is uploaded. It leaves out prices and worth.

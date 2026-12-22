@@ -9,16 +9,19 @@ const ALIASES: Record<string, string> = {
 const ACCENTS = /[\u0300-\u036f]/g;
 const cache = new Map<string, { name: string; key: string }[]>();
 
-function keyOf(name: string) {
+export function directorKey(name: string) {
   const folded = name.normalize("NFD").replace(ACCENTS, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   return ALIASES[folded] ?? folded;
 }
 
 /** Each person credited in "A and B" (or "A & B"), with a spelling-proof key. */
-function peopleIn(credit: string) {
+export function peopleIn(credit: string) {
   let people = cache.get(credit);
   if (!people) {
-    people = credit.split(/\s+(?:and|&)\s+/i).map((part) => part.trim()).filter(Boolean).map((name) => ({ name, key: keyOf(name) })).filter((person) => person.key);
+    const parts = credit.split(/\s+(?:and|&)\s+/i).map((part) => part.trim()).filter(Boolean);
+    // "Joel and Ethan Coen": a lone first name borrows the surname after it.
+    const surname = parts.at(-1)?.split(" ").slice(1).join(" ");
+    people = parts.map((name, index) => index < parts.length - 1 && !name.includes(" ") && surname ? `${name} ${surname}` : name).map((name) => ({ name, key: directorKey(name) })).filter((person) => person.key);
     cache.set(credit, people);
   }
   return people;

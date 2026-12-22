@@ -46,6 +46,8 @@ import { StarRating } from "../components/star-rating";
 import { creditIncludes, directorOptions } from "../lib/directors";
 import { regionLabel, regionOptions, regionWarning } from "../lib/regions";
 import { CONDITIONS, conditionId, conditionLabel, gradeFrom, splitCondition, type ConditionId } from "../lib/conditions";
+import { reportOn } from "../lib/collection-report";
+import { CollectionReportPage } from "../components/collection-report-page";
 import { ChipGroup } from "../components/chip-group";
 import { FilmField } from "../components/film-field";
 import { averageOf, editionKey, editionStars, migrateRatings } from "../lib/edition-ratings";
@@ -76,7 +78,7 @@ import { markWelcomeSeen, Welcome, welcomeSeen, type WelcomeAction } from "../co
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
@@ -87,6 +89,7 @@ function parseRoute(hash: string): AppRoute {
   if (user) return { kind: "user", username: user[1].toLowerCase() };
   if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
   if (/^#\/value\/?$/.test(hash)) return { kind: "value" };
+  if (/^#\/report\/?$/.test(hash)) return { kind: "report" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
   if (!match) return { kind: "tab" };
   let value: string;
@@ -191,7 +194,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.37";
+const APP_VERSION = "12.38";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -680,6 +683,10 @@ export default function Home() {
     window.location.hash = "/value";
     window.scrollTo({ top: 0 });
   }
+  function openReport() {
+    window.location.hash = "/report";
+    window.scrollTo({ top: 0 });
+  }
   function openSettings() {
     window.location.hash = "/settings";
     window.scrollTo({ top: 0 });
@@ -1031,6 +1038,7 @@ export default function Home() {
   const ratedValues = useMemo(() => editionStars(ratings, ownedItems.map((item) => item.id)), [ratings, ownedItems]);
   const personalAverage = averageOf(ratedValues);
   const collectionValue = useMemo(() => valueCollection(items), [items]);
+  const collectionReport = useMemo(() => reportOn(items, (id) => ratings[editionKey(id)] || 0), [items, ratings]);
   const [showSpending, setShowSpending] = useState(false);
   const [shelfTheme, setShelfTheme] = useState<ShelfTheme>("den");
   function chooseShelfTheme(theme: ShelfTheme) {
@@ -1549,7 +1557,7 @@ export default function Home() {
         </Tabs>
       </header>
 
-      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : route.kind === "value" ? "catalogue-shell value-shell" : "catalogue-shell"}>
+      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : route.kind === "value" || route.kind === "report" ? "catalogue-shell value-shell" : "catalogue-shell"}>
         {route.kind === "shelf" && <section className="den-page" aria-labelledby="den-title">
           <button type="button" className="den-back" onClick={openProfile}><ChevronLeft aria-hidden="true" /> Profile</button>
           <header className="den-header">
@@ -1628,6 +1636,17 @@ export default function Home() {
           onBack={leaveRoute}
           onOpenFilm={openFilm}
           renderPoster={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
+        />}
+        {route.kind === "report" && <CollectionReportPage
+          report={collectionReport}
+          name={account.profile?.display_name || account.profile?.username || profileName || "My collection"}
+          onBack={openProfile}
+          onAdd={openBlankEditor}
+          onFormat={(value) => { changeTab("owned"); setFormat(value); window.scrollTo({ top: 0 }); }}
+          onDirector={(value) => { changeTab("owned"); setDirector(value); window.scrollTo({ top: 0 }); }}
+          onGenre={(value) => { changeTab("owned"); setGenre(value); window.scrollTo({ top: 0 }); }}
+          onOpenItem={(item) => openFilm(filmKey(item.title, item.year))}
+          renderCover={(item) => <CoverImage title={item.title} year={item.year} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(filmKey(item.title, item.year))} cover={item.cover} />}
         />}
         {route.kind === "value" && <CollectionValuePage
           value={collectionValue}
@@ -1711,7 +1730,15 @@ export default function Home() {
             </button>}
           </section>
 
-            {ownedItems.length > 0 && <section className="home-section">
+            {ownedItems.length > 0 && <section className="home-section profile-teasers">
+              <button type="button" className="value-teaser" onClick={openReport}>
+                <span className="value-teaser-text">
+                  <span className="value-teaser-kicker">Collector&rsquo;s report</span>
+                  <span className="account-teaser-title">What you collect</span>
+                  <span className="value-teaser-meta">{collectionReport.headline || "Your formats, directors, decades and genres"}</span>
+                </span>
+                <ArrowRight aria-hidden="true" />
+              </button>
               <button type="button" className="value-teaser" onClick={openValue}>
                 <span className="value-teaser-text">
                   <span className="value-teaser-kicker">Collection value</span>
