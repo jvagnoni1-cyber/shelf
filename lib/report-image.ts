@@ -2,7 +2,7 @@
 import { FORMAT_COLOURS, OTHER_COLOUR, leader, packBubbles, type Bubble, type CollectionReport } from "./collection-report";
 
 const W = 1080, H = 1920, M = 84;
-const INK = "#eef4f1", SOFT = "#b3cbc6", BRASS = "#f3cf5b", PANEL = "#1d4445";
+const INK = "#fafafa", SOFT = "#a6a6ad", BRASS = "#d9a441", PANEL = "#1b1b1f";
 
 function load(src: string) {
   return new Promise<HTMLImageElement | null>((done) => {
@@ -20,16 +20,15 @@ export async function reportImage(report: CollectionReport, name: string, faces:
   const c = canvas.getContext("2d");
   if (!c) throw new Error("No canvas");
   const family = getComputedStyle(document.body).fontFamily || "sans-serif";
-  const display = getComputedStyle(document.documentElement).getPropertyValue("--display").trim() || family;
   const text = (value: string, x: number, y: number, size: number, { weight = 700, colour = INK, align = "left" as CanvasTextAlign, max = W - 2 * M } = {}) => {
-    c.font = weight >= 800 ? `700 ${Math.round(size * 1.12)}px ${display}` : `${weight} ${size}px ${family}`; c.fillStyle = colour; c.textAlign = align;
+    c.font = `${weight} ${size}px ${family}`; c.fillStyle = colour; c.textAlign = align;
     let shown = value;
     while (shown.length > 1 && c.measureText(shown === value ? shown : `${shown}…`).width > max) shown = shown.slice(0, -1).trimEnd();
     c.fillText(shown === value ? shown : `${shown}…`, x, y);
   };
   const box = (x: number, y: number, w: number, h: number, r: number | number[], colour: string) => { c.fillStyle = colour; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 
-  c.fillStyle = "#123233"; c.fillRect(0, 0, W, H);
+  c.fillStyle = "#070708"; c.fillRect(0, 0, W, H);
   text("shelf", M, 128, 44, { weight: 800 });
   text("Long live physical media.", W - M, 128, 28, { weight: 500, colour: SOFT, align: "right" });
   text(name, M, 262, 84, { weight: 800 });
@@ -102,8 +101,8 @@ export async function reportImage(report: CollectionReport, name: string, faces:
     const bx = M + bubble.x, by = offset + bubble.y, size = nameSize(bubble) ?? 23;
     const leads = bubble.name === topGenre;
     c.beginPath(); c.arc(bx, by, bubble.r, 0, Math.PI * 2);
-    c.fillStyle = leads ? BRASS : "#0e2829"; c.fill();
-    const colour = leads ? "#17201c" : INK;
+    c.fillStyle = leads ? BRASS : "#2a2114"; c.fill();
+    const colour = leads ? "#120d04" : INK;
     text(bubble.name, bx, by - 2, size, { weight: 600, align: "center", colour });
     text(String(bubble.count), bx, by + size * 1.3, size * 1.35, { weight: 800, align: "center", colour });
   }
@@ -113,7 +112,7 @@ export async function reportImage(report: CollectionReport, name: string, faces:
   const step = (W - 2 * M) / Math.max(1, report.decades.length);
   const base = H - 130;
   const bar = Math.min(56, step - 8);
-  c.fillStyle = "#d9b98a"; c.fillRect(M, base, W - 2 * M, 2);
+  c.fillStyle = "#34343a"; c.fillRect(M, base, W - 2 * M, 2);
   report.decades.forEach((row, index) => {
     const cx = M + step * index + step / 2, height = (row.count / tallest) * 170;
     if (row.count) { box(cx - bar / 2, base - height, bar, height, [8, 8, 0, 0], BRASS); text(String(row.count), cx, base - height - 12, 26, { align: "center" }); }

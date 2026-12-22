@@ -25,12 +25,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#123233",
+  themeColor: "#0b0b0d",
 };
-
-// Someone with a collection gets their own Home once the app has started:
-// marked here first, so the visitors' Home never flashes up before it.
-const COLLECTOR_SCRIPT = `try{if(/"status":"owned"/.test(localStorage.getItem("disc-archive:items:v1")||""))document.documentElement.setAttribute("data-collector","")}catch(e){}`;
 
 export default function RootLayout({
   children,
@@ -38,10 +34,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en">
       <head>
         <script dangerouslySetInnerHTML={{ __html: EARLY_INSTALL_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: COLLECTOR_SCRIPT }} />
       </head>
       <body className="antialiased">{children}</body>
     </html>

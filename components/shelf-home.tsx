@@ -11,8 +11,8 @@ import type { UpcomingDisc } from "./coming-soon";
 import type { StackBook } from "./library-stacks";
 import { caseInfo, MovieSpine, type SpineDesign } from "./movie-spine";
 
-// Home for someone with a collection (12.49): their own films on wooden
-// shelves. The first runs A to Z with the newest facing out in its place; the
+// On Home, under the welcome (12.51), for someone with a collection: their own
+// films on wooden shelves. The first runs A to Z with the newest facing out in its place; the
 // second is what they haven't watched, with tonight's pick facing out.
 
 const SHELF_SIZE = 50;
@@ -90,7 +90,7 @@ function ShelfRow({ label, books, faces, focus, design, renderCover, onOpenFilm,
   );
 }
 
-export function ShelfHome({ owned, films, design, bookOf, bookOfFilm, renderCover, loans, arriving, onOpenFilm, onMark, onTonight, onAll, onTopTen, onSignIn, onSoon, children }: {
+export function ShelfHome({ owned, films, design, bookOf, bookOfFilm, renderCover, loans, arriving, onOpenFilm, onMark, onTonight, onAll, onSoon }: {
   owned: DiscItem[];
   films: OwnedFilm[];
   design: SpineDesign;
@@ -104,11 +104,7 @@ export function ShelfHome({ owned, films, design, bookOf, bookOfFilm, renderCove
   onMark: (key: string, watched: string | undefined) => void;
   onTonight: () => void;
   onAll: () => void;
-  onTopTen: () => void;
-  onSignIn?: () => void;
   onSoon: () => void;
-  /** Friends, releases and news. */
-  children?: ReactNode;
 }) {
   const shelf = useMemo(() => {
     const sorted = [...owned].sort((a, b) => byTitle(a, b) || a.addedAt - b.addedAt);
@@ -145,8 +141,8 @@ export function ShelfHome({ owned, films, design, bookOf, bookOfFilm, renderCove
     <div className="shelf-home">
       <section aria-labelledby="sh-title">
         <div className="sh-say">
-          <h1 id="sh-title">{films.length.toLocaleString("en-AU")} {films.length === 1 ? "film" : "films"} on the shelf</h1>
-          <p className="sh-links"><button type="button" onClick={onAll}>All my films</button><button type="button" onClick={onTopTen}>My top ten</button>{onSignIn && <button type="button" onClick={onSignIn}>Sign in</button>}</p>
+          <h2 id="sh-title">{films.length === 1 ? "Your first film" : `Your ${films.length.toLocaleString("en-AU")} films`}</h2>
+          <button type="button" className="sh-all" onClick={onAll}>All my films</button>
         </div>
         <ShelfRow label="Your films, A to Z" books={shelf.books} faces={shelf.faces} focus={shelf.newest.id} design={design} renderCover={renderCover} onOpenFilm={onOpenFilm}
           hint={<p>{shelf.newest.title} is your latest.{shelf.faces.size < shelf.books.length && " Tap a spine to pull it out."}</p>}
@@ -173,7 +169,6 @@ export function ShelfHome({ owned, films, design, bookOf, bookOfFilm, renderCove
           {arriving.slice(0, 3).map((disc) => <li key={disc.id}><button type="button" onClick={onSoon}><strong>{disc.title}, on your wantlist</strong><span>Out {dateText(disc)}</span></button></li>)}
         </ul>
       </section>}
-      {children}
     </div>
   );
 }

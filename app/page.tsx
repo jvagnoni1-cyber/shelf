@@ -220,7 +220,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.50";
+const APP_VERSION = "12.51";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -1679,7 +1679,7 @@ export default function Home() {
   const myName = account.profile?.username ?? "";
   // Films rather than copies (12.48): tonight's pick, what is watched, doubles.
   const myFilms = useMemo(() => ownedFilms(items), [items]);
-  // Home for someone with a collection (12.49).
+  // Their own shelves on Home, under the welcome, for someone with a collection.
   const shelfHome = onHome && hydrated && ownedItems.length > 0;
   const homeBook = useCallback((item: DiscItem): StackBook => {
     const key = filmKey(item.title, item.year);
@@ -1725,7 +1725,7 @@ export default function Home() {
 
   return (
     <PosterChoiceContext.Provider value={posterChoices}>
-    <div className={`site-frame${onHome ? shelfHome ? " is-shelf-home" : hydrated ? " is-home" : " is-home is-waking" : ""}${route.kind === "shelf" ? " is-den" : ""}`} id="catalogue" data-shelf-theme={route.kind === "shelf" ? shelfTheme : undefined}>
+    <div className={`site-frame${onHome ? " is-home" : ""}${route.kind === "shelf" ? " is-den" : ""}`} id="catalogue" data-shelf-theme={route.kind === "shelf" ? shelfTheme : undefined}>
       <header className="site-header">
         <div className="header-main">
           <button type="button" className="brand-lockup" onClick={() => changeTab("home")}>
@@ -1749,7 +1749,7 @@ export default function Home() {
         </Tabs>
       </header>
 
-      <main className={shelfHome ? "home-shell sh-shell" : onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : route.kind === "value" || route.kind === "report" ? "catalogue-shell value-shell" : "catalogue-shell"}>
+      <main className={onHome ? "home-shell wall-shell" : route.kind === "shelf" ? "home-shell den-shell" : route.kind === "settings" ? "catalogue-shell settings-shell" : route.kind === "value" || route.kind === "report" ? "catalogue-shell value-shell" : "catalogue-shell"}>
         {route.kind === "shelf" && <section className="den-page" aria-labelledby="den-title">
           <button type="button" className="den-back" onClick={openProfile}><ChevronLeft aria-hidden="true" /> Profile</button>
           <header className="den-header">
@@ -1981,16 +1981,7 @@ export default function Home() {
         {route.kind === "user" && <PublicProfilePage key={route.username} mine={myCopies} bookFromLink={bookFromLink} onOpenShelf={openSharedShelf} username={route.username} me={me || undefined} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} onSignIn={openSettings} onStart={() => changeTab("home")} />}
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
-        {shelfHome ? (
-          <ShelfHome owned={ownedItems} films={myFilms} design={spineDesign} bookOf={homeBook} bookOfFilm={homeFilmBook} renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
-            loans={loansOf(ownedItems)} arriving={(upcoming ?? []).filter((disc) => disc.mine === "wanted")}
-            onOpenFilm={openFilm} onMark={setWatched} onTonight={() => openPage("tonight")} onAll={() => changeTab("owned")} onTopTen={openShelf} onSignIn={account.configured && !account.user ? openSettings : undefined} onSoon={openSoon}>
-            {me && <FollowFeed me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenUser={openUser} onFindPeople={openPeople} />}
-            <ComingSoonTeaser discs={upcoming} onOpen={openSoon} renderCover={upcomingCover} />
-            <NewsTeaser news={news.data} status={news.status} index={newsIndex} onOpen={openNews} />
-            <ExploreTeaser signedIn={Boolean(me)} myName={myName} bookFor={bookFromLink} owned={ownedKeys} onOpen={openSharedShelf} onExplore={() => openExplore()} />
-          </ShelfHome>
-        ) : tab === "home" ? (
+        {tab === "home" ? (
           <div className="profile-page wall-home">
             <section className="wall-hero" aria-labelledby="wall-title">
               <div className="wall-grid" style={{ "--wall-rows": Math.ceil(heroWall.length / 6) } as CSSProperties}>
@@ -2009,9 +2000,14 @@ export default function Home() {
               </div>
             </section>
 
+            {shelfHome && <ShelfHome owned={ownedItems} films={myFilms} design={spineDesign} bookOf={homeBook} bookOfFilm={homeFilmBook} renderCover={(book) => <CoverImage title={book.title} year={book.year} cover={book.coverSrc} />}
+              loans={loansOf(ownedItems)} arriving={(upcoming ?? []).filter((disc) => disc.mine === "wanted")}
+              onOpenFilm={openFilm} onMark={setWatched} onTonight={() => openPage("tonight")} onAll={() => changeTab("owned")} onSoon={openSoon} />}
+
             {me && <FollowFeed me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenUser={openUser} onFindPeople={openPeople} />}
 
-            <section className="home-section" aria-labelledby="home-features-title">
+            {/* What Shelf is for: once there are films, the shelves above say it. */}
+            {!shelfHome && <section className="home-section" aria-labelledby="home-features-title">
               <h2 id="home-features-title" className="sr-only">What Shelf does</h2>
               <div className="home-features">
                 <button type="button" className="home-feature" onClick={() => changeTab("owned")}>
@@ -2030,7 +2026,7 @@ export default function Home() {
                   <span>A value range for the whole collection, from your prices and your estimates.</span>
                 </button>
               </div>
-            </section>
+            </section>}
 
             <ExploreTeaser signedIn={Boolean(me)} myName={myName} bookFor={bookFromLink} owned={ownedKeys} onOpen={openSharedShelf} onExplore={() => openExplore()} />
 
