@@ -6,7 +6,7 @@ import { loadModule } from "../scripts/import-tmdb.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const lib = (file) => loadModule(path.join(root, "lib", file));
 const plain = (value) => JSON.parse(JSON.stringify(value ?? null));
-const { atHome, findDoubles, looksBoxed, markWatched, ownedFilms, pickFilm } = lib("owned-films.ts");
+const { atHome, dailyPick, facesOut, shelfWindow, findDoubles, looksBoxed, markWatched, ownedFilms, pickFilm } = lib("owned-films.ts");
 const { cleanCopy, fillCopy, syncedCopy, syncedViewing } = lib("copy-details.ts");
 const { insuranceList } = lib("insurance.ts");
 let n = 0;
@@ -81,4 +81,19 @@ test("watched marks sync in their own column and never bounce back", () => {
   // No column yet: this device's marks stay, and nothing loops.
   const old = { ...row, viewing: undefined }; delete old.viewing; const base = { h: { hash: rowHash(old), at: "2026-01-01T00:00:00Z" } };
   assert.equal(mergeEditions([film], [{ ...old, title: "Heat!" }], base).items[0].copy.watched, "yes");
+});
+
+test("Home: one pick a day, a window round the newest, and no bare shelves", () => {
+  const pool = Array.from({ length: 40 }, (_, index) => ({ key: `film ${index}::2000` }));
+  const day = dailyPick(pool, "2026-12-22");
+  assert.equal(dailyPick([...pool].reverse(), "2026-12-22").key, day.key, "order doesn't matter");
+  assert.equal(dailyPick(pool.filter((film) => film === day || film.key.includes("1")), "2026-12-22").key, day.key, "nor do other films coming and going");
+  const month = new Set(Array.from({ length: 30 }, (_, index) => dailyPick(pool, `2026-06-${index + 1}`).key));
+  assert.ok(month.size > 15, `a different film most days (${month.size})`);
+  assert.equal(dailyPick([], "2026-12-22"), undefined);
+  const list = Array.from({ length: 100 }, (_, index) => index);
+  for (const at of [0, 3, 50, 99]) { const part = shelfWindow(list, at, 50); assert.ok(part.length === 50 && part.includes(at)); }
+  assert.equal(shelfWindow([1, 2], 1, 50).length, 2);
+  const faces = (count) => Array.from({ length: count }, (_, index) => facesOut(count, index, 1)).filter(Boolean).length;
+  assert.deepEqual([1, 6, 12, 40].map((count) => count === 1 ? Number(facesOut(1, 0, 0)) : faces(count)), [1, 6, 4, 1]);
 });

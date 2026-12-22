@@ -417,6 +417,13 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Shelf cases**: `lib/shelf-cases.ts` saves the ten shelf films' format, label etc. in `bookends.cases`, so spines are right when the collection is hidden. `stateHash` ignores `cases` on purpose (a stale device must not look changed and overwrite a newer shelf); `casesAreOld` sends them when nothing else differs.
 - Next: step 2, curated shelves.
 
+## v12.49 — On the shelf: Home for a collection
+
+- With at least one owned edition, Home is `components/shelf-home.tsx`: the collection A to Z with the newest facing out, then unwatched films with tonight's pick (`dailyPick`: the same film all day). Without one it is still the visitors' `wall-home`.
+- Cases are `MovieSpine` and `CasePull`, so the chosen spine design carries over. Rows show at most 50 cases round the one in focus (`shelfWindow`); small collections face out more (`facesOut`).
+- `COLLECTOR_SCRIPT` in `app/layout.tsx` marks `<html data-collector>` before the app starts, so the visitors' Home never flashes up.
+- The look is a set of variables on `.is-shelf-home` (site frame), with Barlow served from `public/fonts`. Next in step 6: carry it to the other pages, which are still black.
+
 ## v12.48 — Tonight, watched, doubles, insurance list
 
 - `lib/owned-films.ts`: `ownedFilms` turns copies into films (a box set stands for `copy.films`), `markWatched`, `pickFilm`, `findDoubles`. Pages in `components/tonight.tsx` (`#/tonight`, `#/doubles`).

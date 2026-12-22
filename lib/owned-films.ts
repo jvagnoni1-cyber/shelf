@@ -69,3 +69,29 @@ export function findDoubles(items: DiscItem[]): Doubles {
   };
 }
 export const looksBoxed = (item: Pick<DiscItem, "format" | "title" | "edition" | "copy">) => Boolean(item.copy?.films) || item.format === "Box Set" || /\b(trilogy|quadrilogy|anthology|box ?set|boxset|collection|film set)\b/i.test(`${item.title} ${item.edition}`);
+
+/** The same film all day, whatever else is added or watched: each film gets a
+ * number from the day and its own key, and the lowest wins. */
+export function dailyPick<T extends { key: string }>(pool: T[], day: string): T | undefined {
+  const draw = (key: string) => {
+    let hash = 0x811c9dc5;
+    for (const char of `${day}|${key}`) hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 0x01000193);
+    // The last few letters would otherwise barely move the high bits.
+    hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
+    return (hash ^ (hash >>> 13)) >>> 0;
+  };
+  return pool.reduce<T | undefined>((best, film) => (!best || draw(film.key) < draw(best.key) ? film : best), undefined);
+}
+
+/** Part of a long run of cases, with the one at `index` in it. */
+export function shelfWindow<T>(list: T[], index: number, size: number): T[] {
+  const from = Math.max(0, Math.min(index - Math.floor(size / 2), list.length - size));
+  return list.slice(from, from + size);
+}
+
+/** Which cases on Home's first shelf face out: all of a small collection, some
+ * of a growing one, so the shelf never looks bare, then only the newest. */
+export function facesOut(count: number, index: number, newest: number): boolean {
+  return index === newest || count <= 6 || (count <= 18 && Math.abs(index - newest) % 3 === 0);
+}
+export const sortTitle = (title: string) => title.replace(/^(the|a|an) /i, "");
