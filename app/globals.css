@@ -2981,3 +2981,23 @@ body { overflow-x: clip; }
 .curated-visibility small { color: var(--muted-foreground); font-size: .84rem; line-height: 1.4; }
 @media (max-width: 560px) { .curated-cabinet { padding-block: 26px 20px; } }
 @media (prefers-reduced-motion: reduce) { .shelf-card-cabinet { transition: none; } .shelf-card:hover .shelf-card-cabinet { transform: none; } }
+
+/* Explore, saved shelves and comparing (12.46) */
+.explore-page { display: grid; gap: 18px; width: min(100%, 1080px); margin: 0 auto; padding-bottom: 32px; }
+.explore-page > .detail-back-link { justify-self: start; }
+.explore-page h1 { margin: 2px 0 0; color: var(--ink); font: 800 clamp(2rem, 5vw, 2.8rem)/1 var(--display); letter-spacing: -.02em; }
+.explore-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.explore-page .shelf-cards { margin-top: 4px; gap: 30px 22px; }
+.shelf-cards > li { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+.shelf-card-by { color: var(--ink); font-size: .86rem; overflow-wrap: anywhere; }
+.show-all { justify-self: center; display: block; min-height: 42px; margin: 18px auto 0; padding: 0 20px; border: 1px solid var(--rule-strong); border-radius: 999px; background: none; color: var(--ink); font: 600 .86rem/1 var(--sans); cursor: pointer; }
+.explore-bar .show-all { min-height: 36px; margin: 0; padding: 0 14px; font-size: .82rem; }
+.show-all:focus-visible, .people-tabs button:focus-visible { outline: 2px solid #c9a24a; outline-offset: 3px; }
+.compare-tabs { flex-wrap: wrap; margin-top: 16px; }
+.compare-tabs strong { margin-left: 4px; color: var(--ink); }
+.compare .public-grid span, .curated-missing .public-grid span { line-height: 1.35; overflow-wrap: anywhere; }
+.curated-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.curated-missing h2 { margin: 0; color: var(--ink); font: 700 1.2rem/1.2 var(--display); }
+.curated-missing > p { margin: 6px 0 0; color: var(--muted-foreground); font-size: .9rem; }
+.curated-missing .public-grid { margin-top: 16px; }
+.save-shelf { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }

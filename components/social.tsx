@@ -14,6 +14,8 @@ import { isSpineDesign } from "./movie-spine";
 import { bookendSettingsFrom } from "./bookends";
 import { DisplayShelf, ShelfStats, type ShelfBook } from "./display-shelf";
 import { shelfCase } from "../lib/shelf-cases";
+import { CompareCollections } from "./compare";
+import type { Copy } from "../lib/compare";
 import { PublicShelves, type BookFor } from "./curated-shelves";
 import { averageOf, editionStars } from "../lib/edition-ratings";
 
@@ -117,7 +119,9 @@ const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD
 // #/@<username>: someone's profile, shelf and collection, read-only. Without
 // an account (`me` missing) it shows only shelves whose owner turned on their
 // link, and no followers or worth.
-export function PublicProfilePage({ bookFromLink, onOpenShelf, username, me, renderPoster, filmForKey, onOpenFilm, onOpenOwnProfile, onBack, onSignIn, onStart }: {
+export function PublicProfilePage({ mine, bookFromLink, onOpenShelf, username, me, renderPoster, filmForKey, onOpenFilm, onOpenOwnProfile, onBack, onSignIn, onStart }: {
+  /** This device's collection and wantlist, to compare with theirs. */
+  mine: Copy[];
   /** A film on one of their shelves, as they have it. */
   bookFromLink: BookFor;
   onOpenShelf: (id: string) => void;
@@ -160,6 +164,8 @@ export function PublicProfilePage({ bookFromLink, onOpenShelf, username, me, ren
   const loaded = data && data !== "missing" ? data : null;
   const owned = useMemo(() => loaded?.editions.filter((edition) => edition.status === "owned") ?? [], [loaded]);
   const wanted = useMemo(() => loaded?.editions.filter((edition) => edition.status === "wanted") ?? [], [loaded]);
+
+  const theirs = useMemo<Copy[]>(() => loaded?.editions.map((edition) => ({ title: edition.title, year: edition.year, status: edition.status === "wanted" ? "wanted" : "owned", format: edition.format, label: edition.label, artwork: edition.artwork_url || undefined, cover: edition.cover || undefined })) ?? [], [loaded]);
 
   if (error) return <section className="people-page"><button type="button" className="detail-back-link" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back</button><p className="account-error" role="alert">{error}</p></section>;
   if (data === "missing" && !me) return (
@@ -239,6 +245,8 @@ export function PublicProfilePage({ bookFromLink, onOpenShelf, username, me, ren
       </section>}
 
       <PublicShelves username={owner.username} name={name} signedIn={Boolean(me)} bookFor={bookFromLink} onOpen={onOpenShelf} />
+
+      {(!member || member.profile.id !== me) && <CompareCollections name={name} mine={mine} theirs={theirs} hidden={hidden} renderPoster={renderPoster} artworkFor={(key) => filmForKey(key)?.artworkUrl} onOpenFilm={onOpenFilm} />}
 
       {hidden?.owned && hidden.wanted ? <p className="people-empty profile-hidden">{name} keeps their collection and wantlist private.</p> : <section className="home-section">
         <div className="home-section-heading">

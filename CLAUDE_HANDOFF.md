@@ -417,6 +417,14 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Shelf cases**: `lib/shelf-cases.ts` saves the ten shelf films' format, label etc. in `bookends.cases`, so spines are right when the collection is hidden. `stateHash` ignores `cases` on purpose (a stale device must not look changed and overwrite a newer shelf); `casesAreOld` sends them when nothing else differs.
 - Next: step 2, curated shelves.
 
+## v12.46: Explore, saved shelves, comparing
+
+- `supabase/explore.sql` (also in `schema.sql`; needs `curated-shelves.sql` first): `explore_shelves(term, following, skip)`, `save_shelf(shelf_id, keep)` (null just asks), `my_saved_shelves()`, table `saved_shelves` (functions only, no direct access). Tested on Postgres 16.
+- Explore lists **public** shelves with a title and a film, whose owner has `show_profile` on; visitors without an account see it too. Four shelves per person unless searching or on Following; 24 a page, latest changed first.
+- `components/explore.tsx`: `#/explore`, `/following`, `/saved`, and the Home teaser (hidden when there is nothing to show). Saving needs an account and isn't kept on the device. A saved shelf that closes is only counted.
+- `lib/compare.ts` + `components/compare.tsx`: on public profiles, worked out on the viewer's device; hidden lists aren't compared. Shared shelves say "You own 7 of 14" and list the rest.
+- Not built: reporting a shelf. Needed before the app is opened to the public, since titles and descriptions are free text.
+
 ## v12.45: curated shelves
 
 - `lib/curated-shelves.ts` (types, limits, cleaning, merge; tested), `lib/use-curated-shelves.ts` (device storage and sync), `components/curated-shelves.tsx` (cards, owner's page and editor, shared page).

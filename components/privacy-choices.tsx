@@ -6,7 +6,7 @@ import type { Privacy } from "../lib/cloud-client";
 import type { CloudAccount } from "../lib/use-cloud-account";
 
 const CHOICES: { key: keyof Privacy; title: string; detail: string }[] = [
-  { key: "show_profile", title: "Let people find me", detail: "People signed in to Shelf can search for you, follow you and see your ten-film shelf." },
+  { key: "show_profile", title: "Let people find me", detail: "People signed in to Shelf can search for you, follow you and see your ten-film shelf. Curated shelves you make public are listed in Explore." },
   { key: "show_collection", title: "Show my collection", detail: "The editions you own." },
   { key: "show_wantlist", title: "Show my wantlist", detail: "The films you’re hunting for." },
   { key: "show_ratings", title: "Show my edition ratings", detail: "Your stars and your average." },

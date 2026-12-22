@@ -208,7 +208,31 @@ export async function publicShelves(username: string, signedIn: boolean): Promis
   const found = await shelfCall("public_shelves", { name: username }, signedIn);
   return (Array.isArray(found) ? found : []).map(cleanShelf).filter((shelf): shelf is CuratedShelf => Boolean(shelf));
 }
-async function shelfCall(name: string, args: Record<string, string>, signedIn: boolean): Promise<unknown> {
+// ---- Explore and saved shelves (12.46, supabase/explore.sql)
+export type ListedShelf = CuratedShelf & { username: string; displayName: string };
+const EXPLORE_PAGE = 24;
+function listed(found: unknown): ListedShelf[] {
+  return (Array.isArray(found) ? found : []).flatMap((row) => {
+    const shelf = cleanShelf(row);
+    return shelf ? [{ ...shelf, username: String(row.username ?? ""), displayName: String(row.display_name ?? "") }] : [];
+  });
+}
+export async function exploreShelves({ term = "", following = false, skip = 0 }: { term?: string; following?: boolean; skip?: number }, signedIn: boolean): Promise<{ shelves: ListedShelf[]; more: boolean } | "unavailable"> {
+  const found = await shelfCall("explore_shelves", { term: term.slice(0, 80), following, skip }, signedIn);
+  return Array.isArray(found) ? { shelves: listed(found), more: found.length === EXPLORE_PAGE } : "unavailable";
+}
+/** `closed`: saved shelves their owner has since stopped sharing. */
+export async function mySavedShelves(): Promise<{ shelves: ListedShelf[]; closed: number } | "unavailable"> {
+  const found = await shelfCall("my_saved_shelves", {}, true) as { shelves?: unknown; closed?: unknown } | null;
+  return found ? { shelves: listed(found.shelves), closed: Number(found.closed) || 0 } : "unavailable";
+}
+/** Save, forget, or (null) ask; answers whether it is saved now, or null
+ * where saving isn't switched on. */
+export async function keepShelf(id: string, keep: boolean | null): Promise<boolean | null> {
+  const found = await shelfCall("save_shelf", { shelf_id: id, keep }, true);
+  return typeof found === "boolean" ? found : null;
+}
+async function shelfCall(name: string, args: Record<string, string | number | boolean | null>, signedIn: boolean): Promise<unknown> {
   if (!cloudConfigured) return null;
   if (signedIn) {
     const client = await cloud();

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowUp, Check, Globe, Link2, Lock, Pencil, Plus, Search, Share2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Bookmark, BookmarkCheck, Check, Globe, Link2, Lock, Pencil, Plus, Search, Share2, Trash2, X } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as cloudApi from "../lib/cloud-client";
 import { DESCRIPTION_MAX, filmFromBook, SHELF_FILMS, SHELF_LOOKS, SHELVES_MAX, TITLE_MAX, type CuratedShelf, type ShelfFilm, type Visibility } from "../lib/curated-shelves";
@@ -9,6 +9,7 @@ import { TRIAL_LIMIT } from "../lib/trial";
 import type { CloudAccount } from "../lib/use-cloud-account";
 import type { CuratedShelves } from "../lib/use-curated-shelves";
 import { BookendPicker, ENGRAVING_LIMIT, type BookendSettings } from "./bookends";
+import { FilmTiles } from "./compare";
 import { DisplayShelf, ShelfStats, type ShelfBook } from "./display-shelf";
 import { MovieSpine, SPINE_DESIGNS } from "./movie-spine";
 import { copyLink, shareLink } from "./shelf-link";
@@ -21,7 +22,7 @@ export type BookFor = (film: ShelfFilm) => ShelfBook;
 const VISIBILITY: Record<Visibility, { label: string; detail: string; Icon: typeof Lock }> = {
   private: { label: "Private", detail: "Only you can see it.", Icon: Lock },
   link: { label: "Anyone with the link", detail: "People you send the link to. It isn’t listed anywhere.", Icon: Link2 },
-  public: { label: "Public", detail: "Anyone with the link, and it’s listed on your profile.", Icon: Globe },
+  public: { label: "Public", detail: "Anyone can find it in Explore and on your profile. If people can’t find you on Shelf, it stays out of Explore.", Icon: Globe },
 };
 const curatedLinkFor = (id: string) => `${window.location.origin}/#/s/${id}`;
 const countOf = (count: number) => `${count} film${count === 1 ? "" : "s"}`;
@@ -33,7 +34,7 @@ function plated(shelf: CuratedShelf): BookendSettings {
 }
 
 // ---- Cards: a small cabinet with the first ten spines in it.
-export function ShelfCards({ shelves, bookFor, onOpen, showVisibility = false, children }: { shelves: CuratedShelf[]; bookFor: BookFor; onOpen: (id: string) => void; showVisibility?: boolean; children?: ReactNode }) {
+export function ShelfCards({ shelves, bookFor, onOpen, showVisibility = false, note, children }: { shelves: CuratedShelf[]; bookFor: BookFor; onOpen: (id: string) => void; showVisibility?: boolean; note?: (shelf: CuratedShelf) => ReactNode; children?: ReactNode }) {
   return (
     <ul className="shelf-cards">
       {shelves.map((shelf) => {
@@ -45,6 +46,7 @@ export function ShelfCards({ shelves, bookFor, onOpen, showVisibility = false, c
           <span className="shelf-card-text">
             <strong>{shelf.title.trim() || "Untitled shelf"}</strong>
             <span className="shelf-card-meta">{countOf(shelf.films.length)}{showVisibility && <> · <Icon aria-hidden="true" /> {shelf.visibility === "link" ? "Link only" : label}</>}</span>
+            {note && <span className="shelf-card-by">{note(shelf)}</span>}
             {shelf.description.trim() && <span className="shelf-card-about">{shelf.description}</span>}
           </span>
         </button></li>;
@@ -55,7 +57,7 @@ export function ShelfCards({ shelves, bookFor, onOpen, showVisibility = false, c
 }
 
 /** The owner's shelves, on their profile and under their top ten. */
-export function MyShelves({ curated, bookFor, onOpen, onNew }: { curated: CuratedShelves; bookFor: BookFor; onOpen: (id: string) => void; onNew: () => void }) {
+export function MyShelves({ curated, bookFor, onOpen, onNew, onExplore }: { curated: CuratedShelves; bookFor: BookFor; onOpen: (id: string) => void; onNew: () => void; onExplore: () => void }) {
   const full = curated.shelves.length >= SHELVES_MAX;
   // Nothing can be made before the saved shelves have been read.
   if (!curated.loaded) return null;
@@ -66,6 +68,7 @@ export function MyShelves({ curated, bookFor, onOpen, onNew }: { curated: Curate
         <Plus aria-hidden="true" /><span><strong>Make your first shelf</strong><small>Gather films around an idea, like Perfect Midnight Movies or Best Slipcovers, and give them a cabinet of their own.</small></span>
       </button>}
       {full && <p className="results-note">That&rsquo;s {SHELVES_MAX} shelves, the most there can be.</p>}
+      <button type="button" className="show-all" onClick={onExplore}>Explore other people&rsquo;s shelves</button>
     </section>
   );
 }
@@ -118,7 +121,7 @@ function ShelfDisplay({ shelf, bookFor, byline, renderCover, onOpenFilm, editing
 }
 
 /** A shelf opened from its link, by anyone. */
-export function SharedShelfPage({ id, signedIn, bookFor, renderCover, onOpenFilm, onOpenUser, onStart, onSignIn }: {
+export function SharedShelfPage({ id, signedIn, myName, owned, onExplore, onEdit, bookFor, renderCover, onOpenFilm, onOpenUser, onStart, onSignIn }: {
   id: string;
   signedIn: boolean;
   bookFor: BookFor;
@@ -127,6 +130,11 @@ export function SharedShelfPage({ id, signedIn, bookFor, renderCover, onOpenFilm
   onOpenUser: (username: string) => void;
   onStart: () => void;
   onSignIn: () => void;
+  myName: string;
+  /** Films in this device's collection. */
+  owned: Set<string>;
+  onExplore: () => void;
+  onEdit: (id: string) => void;
 }) {
   const [found, setFound] = useState<cloudApi.OpenShelf | null | "loading">("loading");
   const [error, setError] = useState("");
@@ -143,10 +151,22 @@ export function SharedShelfPage({ id, signedIn, bookFor, renderCover, onOpenFilm
   );
   const { shelf, username, displayName, profileOpen } = found;
   const name = displayName || username;
+  const mine = Boolean(username) && username === myName;
+  const missing = shelf.films.filter((film) => !owned.has(film.key));
+  const have = shelf.films.length - missing.length;
   return (
     <div className="curated-page">
+      <div className="curated-top">
+        <button type="button" className="detail-back-link" onClick={onExplore}><ArrowLeft aria-hidden="true" /> Explore</button>
+        {mine ? <button type="button" className="follow-button following" onClick={() => onEdit(id)}><Pencil aria-hidden="true" /> Edit your shelf</button> : <SaveButton id={id} signedIn={signedIn} onSignIn={onSignIn} />}
+      </div>
       <ShelfDisplay shelf={shelf} bookFor={bookFor} renderCover={renderCover} onOpenFilm={onOpenFilm}
         byline={<>By {profileOpen ? <button type="button" className="curated-by" onClick={() => onOpenUser(username)}>{name}</button> : name} · {countOf(shelf.films.length)}</>} />
+      {!mine && owned.size > 0 && shelf.films.length > 0 && <section className="curated-missing" aria-labelledby="curated-missing-title">
+        <h2 id="curated-missing-title">{missing.length ? `You own ${have} of ${shelf.films.length}` : "You own every film here"}</h2>
+        {missing.length > 0 && <><p>{have ? "The ones you’re missing:" : "All new to your collection:"}</p>
+          <FilmTiles films={missing.map((film) => ({ key: film.key, title: film.title, year: film.year, poster: renderCover(bookFor(film)) }))} onOpenFilm={onOpenFilm} /></>}
+      </section>}
       {!signedIn && <section className="shared-invite" aria-labelledby="curated-invite-title">
         <h2 id="curated-invite-title">Got a shelf of your own?</h2>
         <p>Catalogue your discs and tapes and curate shelves like this one. It&rsquo;s free, and you can try it with {TRIAL_LIMIT} films before you sign up.</p>
@@ -154,6 +174,33 @@ export function SharedShelfPage({ id, signedIn, bookFor, renderCover, onOpenFilm
       </section>}
     </div>
   );
+}
+
+// Keeps someone else's shelf under Explore, Saved.
+function SaveButton({ id, signedIn, onSignIn }: { id: string; signedIn: boolean; onSignIn: () => void }) {
+  const [saved, setSaved] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    cloudApi.keepShelf(id, null).then((value) => { if (live) setSaved(value); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [id, signedIn]);
+  // Until the app knows whether it is saved, or where it can't be.
+  if (signedIn && saved === null) return null;
+  return <span className="save-shelf">
+    {error && <span className="account-error" role="alert">{error}</span>}
+    <button type="button" className={`follow-button${saved ? " following" : ""}`} aria-pressed={signedIn ? Boolean(saved) : undefined} disabled={busy} onClick={async () => {
+      if (!signedIn) { onSignIn(); return; }
+      setBusy(true); setError("");
+      try {
+        const next = await cloudApi.keepShelf(id, !saved);
+        if (next === null || next === saved) setError("That didn’t save. You can keep up to 300 shelves.");
+        else setSaved(next);
+      } catch (problem) { setError(cloudApi.friendlyError(problem)); } finally { setBusy(false); }
+    }}>{saved ? <BookmarkCheck aria-hidden="true" /> : <Bookmark aria-hidden="true" />} {saved ? "Saved" : "Save shelf"}</button>
+  </span>;
 }
 
 // ---- The owner's page for a shelf: look at it, share it, change it.

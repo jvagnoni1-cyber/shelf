@@ -72,6 +72,7 @@ import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../componen
 import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
 import { AccountPrompt, TrialCount } from "../components/account-prompt";
+import { ExplorePage, ExploreTeaser, type ExploreTab } from "../components/explore";
 import { CuratedShelfPage, MyShelves, SharedShelfPage } from "../components/curated-shelves";
 import { bookFromFilm, filmFromBook, isShelfId, SHELF_LOOKS, type ShelfFilm, type ShelfLook } from "../lib/curated-shelves";
 import { useCuratedShelves } from "../lib/use-curated-shelves";
@@ -88,12 +89,14 @@ import { markWelcomeSeen, Welcome, welcomeSeen, type WelcomeAction } from "../co
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "curated"; id: string } | { kind: "shared"; id: string } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "curated"; id: string } | { kind: "shared"; id: string } | { kind: "explore"; tab: ExploreTab } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
   const curated = hash.match(/^#\/(shelves|s)\/([A-Za-z0-9]+)\/?$/);
   if (curated && isShelfId(curated[2])) return { kind: curated[1] === "s" ? "shared" : "curated", id: curated[2] };
+  const explore = hash.match(/^#\/explore(?:\/(following|saved))?\/?$/);
+  if (explore) return { kind: "explore", tab: (explore[1] ?? "all") as ExploreTab };
   if (/^#\/profile\/?$/.test(hash)) return { kind: "profile" };
   if (/^#\/people\/?$/.test(hash)) return { kind: "people" };
   if (/^#\/news\/?$/.test(hash)) return { kind: "news" };
@@ -207,7 +210,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.45";
+const APP_VERSION = "12.46";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -703,6 +706,10 @@ export default function Home() {
   }
   function openSharedShelf(id: string) {
     window.location.hash = `/s/${id}`;
+    window.scrollTo({ top: 0 });
+  }
+  function openExplore(tab: ExploreTab = "all") {
+    window.location.hash = tab === "all" ? "/explore" : `/explore/${tab}`;
     window.scrollTo({ top: 0 });
   }
   function openValue() {
@@ -1621,6 +1628,9 @@ export default function Home() {
     const id = curated.create({ theme: shelfTheme, design: spineDesign, bookends: { ...bookends, name: "", light: true } });
     if (id) openCurated(id);
   }
+  const ownedKeys = useMemo(() => new Set(ownedItems.map((item) => filmKey(item.title, item.year))), [ownedItems]);
+  const myCopies = useMemo(() => items.map((item) => ({ title: item.title, year: item.year, status: item.status, format: item.format, label: item.label, cover: item.cover, artwork: item.artworkUrl })), [items]);
+  const myName = account.profile?.username ?? "";
   // The account's name is the profile name once signed in.
   const accountName = account.profile?.display_name ?? "";
   const accountSave = account.saveProfile;
@@ -1712,13 +1722,15 @@ export default function Home() {
               {shelfCandidates.map((book) => <li key={book.key}><button type="button" onClick={() => toggleShelf(book.key)}><span className="sr-only">Put {book.title} on the shelf</span><CoverImage title={book.title} year={book.year} cover={book.coverSrc} /><span className="den-wings-add" aria-hidden="true"><Plus /></span><span className="den-wings-title" aria-hidden="true">{book.title}</span></button></li>)}
             </ul>
           </section>}
-          <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} />
+          <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} onExplore={() => openExplore()} />
           <p className="den-note">{shelfBooks.length >= SHELF_LIMIT ? "The shelf is full. Take a film off to make room." : "Add any film with the Shelf button on its page. An edition you own shows its own cover."}</p>
         </section>}
         {route.kind === "curated" && <CuratedShelfPage key={route.id} id={route.id} curated={curated} account={account} bookFor={bookForFilm} bookForLibrary={bookForLibrary} owned={ownedBooks} films={FILM_LIBRARY}
           renderCover={renderBookCover} onOpenFilm={openFilm} onBack={openProfile} onAccount={() => openSettingsAt("account-title")} />}
-        {route.kind === "shared" && <SharedShelfPage key={route.id} id={route.id} signedIn={Boolean(me)} bookFor={bookFromLink} renderCover={renderBookCover} onOpenFilm={openFilm} onOpenUser={openUser}
+        {route.kind === "shared" && <SharedShelfPage key={route.id} id={route.id} myName={myName} owned={ownedKeys} onExplore={() => openExplore()} onEdit={openCurated} signedIn={Boolean(me)} bookFor={bookFromLink} renderCover={renderBookCover} onOpenFilm={openFilm} onOpenUser={openUser}
           onStart={() => changeTab("home")} onSignIn={() => openSettingsAt("account-title")} />}
+        {route.kind === "explore" && <ExplorePage tab={route.tab} onTab={openExplore} signedIn={Boolean(me)} myName={myName} bookFor={bookFromLink} owned={ownedKeys} onOpen={openSharedShelf}
+          onBack={() => changeTab("home")} onFindPeople={openPeople} onNew={newCurated} onSignIn={() => openSettingsAt("account-title")} />}
         {route.kind === "film" && <FilmDetail
           filmId={route.key}
           items={items}
@@ -1844,7 +1856,7 @@ export default function Home() {
             </button>}
           </section>
 
-            <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} />
+            <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} onExplore={() => openExplore()} />
 
             {ownedItems.length > 0 && <section className="home-section profile-teasers">
               <button type="button" className="value-teaser" onClick={openReport}>
@@ -1881,7 +1893,7 @@ export default function Home() {
         {route.kind === "soon" && <ComingSoonPage discs={upcoming} status={news.status} labels={newsLabels} onBack={() => changeTab("home")} onOpenFilm={openFilm} onWant={wantUpcoming} renderCover={upcomingCover} />}
         {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
         {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
-        {route.kind === "user" && <PublicProfilePage key={route.username} bookFromLink={bookFromLink} onOpenShelf={openSharedShelf} username={route.username} me={me || undefined} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} onSignIn={openSettings} onStart={() => changeTab("home")} />}
+        {route.kind === "user" && <PublicProfilePage key={route.username} mine={myCopies} bookFromLink={bookFromLink} onOpenShelf={openSharedShelf} username={route.username} me={me || undefined} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} onSignIn={openSettings} onStart={() => changeTab("home")} />}
         {route.kind === "tab" && <>
         {storageError && <p role="alert" className="data-warning">{storageError}</p>}
         {tab === "home" ? (
@@ -1925,6 +1937,8 @@ export default function Home() {
                 </button>
               </div>
             </section>
+
+            <ExploreTeaser signedIn={Boolean(me)} myName={myName} bookFor={bookFromLink} owned={ownedKeys} onOpen={openSharedShelf} onExplore={() => openExplore()} />
 
             <section className="home-section">
               <div className="home-section-heading"><div><p className="eyebrow">From the film library</p><h2>Today&rsquo;s picks</h2></div><button type="button" onClick={() => changeTab("library")}>Browse all</button></div>
