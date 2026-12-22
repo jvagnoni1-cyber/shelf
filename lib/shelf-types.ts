@@ -1,5 +1,7 @@
 // Shared record types for the shelf. Kept out of app/page.tsx so detail
 // pages in components/ can use them without importing the page.
+import type { CopyDetails } from "./copy-details";
+
 export type ShelfStatus = "owned" | "wanted";
 export type ItemCondition = "new" | "used";
 export type ItemGrade = "sealed" | "like-new" | "good" | "fair" | "poor" | "ex-rental";
@@ -36,6 +38,8 @@ export type DiscItem = {
   discCount: string;
   extras: string;
   addedAt: number;
+  // Its story, photos, place and loan (lib/copy-details.ts). Private.
+  copy?: CopyDetails;
 };
 
 /** "2 discs", "1 tape". */

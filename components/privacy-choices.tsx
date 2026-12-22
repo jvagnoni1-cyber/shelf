@@ -55,7 +55,7 @@ export function PrivacyPanel({ account }: { account: CloudAccount }) {
         <p>For people on Shelf, and for anyone you send your shelf link. Each curated shelf has its own setting, on the shelf itself.</p>
         <PrivacyChoices privacy={privacy} />
       </>}
-      <p className="account-privacy">What you paid, your notes, condition and where you bought things are never shown to anyone.</p>
+      <p className="account-privacy">What you paid, your notes, condition, where you bought things, and each copy&rsquo;s story, photos and loans are never shown to anyone.</p>
     </section>
   );
 }

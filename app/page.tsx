@@ -71,6 +71,10 @@ import { NewsPage, NewsTeaser } from "../components/news";
 import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../components/coming-soon";
 import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
+import { CopySheet, LoansPanel } from "../components/your-copy";
+import { cleanCopy, fillCopy, isWhere, loansOf, placesOf, type CopyDetails } from "../lib/copy-details";
+import { freshPhotos, loadPhotos, storePhotos } from "../lib/copy-photos";
+import { imageFileToDataUrl } from "../lib/read-image";
 import { AccountPrompt, TrialCount } from "../components/account-prompt";
 import { ExplorePage, ExploreTeaser, type ExploreTab } from "../components/explore";
 import { CuratedShelfPage, MyShelves, SharedShelfPage } from "../components/curated-shelves";
@@ -79,7 +83,7 @@ import { useCuratedShelves } from "../lib/use-curated-shelves";
 import { PrivacyPanel } from "../components/privacy-choices";
 import { shelfCases } from "../lib/shelf-cases";
 import { trialRoom } from "../lib/trial";
-import { useCloudAccount } from "../lib/use-cloud-account";
+import { SWITCH_BACKUP_KEY, useCloudAccount } from "../lib/use-cloud-account";
 import type { StateRow } from "../lib/cloud-sync";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
 import { BarcodeScanner, type ScanChoice } from "../components/barcode-scanner";
@@ -210,7 +214,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.46";
+const APP_VERSION = "12.47";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -312,6 +316,7 @@ function itemFromUnknown(value: unknown): DiscItem | null {
     artworkUrl: typeof raw.artworkUrl === "string" ? raw.artworkUrl : "",
     cover: typeof raw.cover === "string" && LOCAL_POSTER.test(raw.cover) ? raw.cover : undefined,
     addedAt: typeof raw.addedAt === "number" ? raw.addedAt : Date.now(),
+    copy: cleanCopy(raw.copy),
   };
 }
 
@@ -356,21 +361,6 @@ function resolveArtwork(choices: PosterChoices, title: string, year?: number, ar
   const key = filmKey(title, year);
   const chosen = localArtwork(choices[key]);
   return chosen || localArtwork(artworkUrl) || LIBRARY_ARTWORK.get(key) || "";
-}
-
-// Shrink an uploaded picture to poster size so it fits in browser storage.
-async function imageFileToDataUrl(file: File): Promise<string> {
-  if (!file.type.startsWith("image/")) throw new Error("Choose an image file.");
-  const bitmap = await createImageBitmap(file);
-  const width = Math.min(400, bitmap.width);
-  const height = Math.round((bitmap.height / bitmap.width) * width);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  const webp = canvas.toDataURL("image/webp", 0.8);
-  return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
 }
 
 function coverPalette(title: string) {
@@ -427,7 +417,11 @@ function FormatBadge({ format }: { format: string }) {
   return <span className={`meta-badge format-${slug}`}>{format}</span>;
 }
 
-function FilterControls({ tab, genres, directors, genre, setGenre, director, setDirector, format, setFormat, packaging, setPackaging, clear, hasFilters, compact = false }: {
+function FilterControls({ tab, genres, directors, genre, setGenre, director, setDirector, format, setFormat, packaging, setPackaging, places, where, setWhere, clear, hasFilters, compact = false }: {
+  /** Storage spots, and whether anything is lent; empty hides the filter. */
+  places: { id: string; label: string }[];
+  where: string;
+  setWhere: (value: string) => void;
   tab: ShelfTab;
   genres: string[];
   directors: string[];
@@ -473,6 +467,13 @@ function FilterControls({ tab, genres, directors, genre, setGenre, director, set
               {PACKAGINGS.map((value) => <NativeSelectOption key={value} value={value}>{value === "All" ? "All versions" : value}</NativeSelectOption>)}
             </NativeSelect>
           </div>
+          {tab === "owned" && places.length > 0 && <div className="filter-field">
+            {!compact && <span className="filter-label">Where</span>}
+            <NativeSelect aria-label="Filter by where it is" value={where} onChange={(event) => setWhere(event.target.value)}>
+              <NativeSelectOption value="All">Anywhere</NativeSelectOption>
+              {places.map(({ id, label }) => <NativeSelectOption key={id} value={id}>{label}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>}
         </>
       )}
       {!compact && (
@@ -542,6 +543,7 @@ function FilmCard({ record, view, owned, wanted, matchedArtworkUrl, accession, r
         </div>
         {item?.edition && <p className="edition-line">{item.edition}</p>}
         {item && (item.label || item.country || item.pressingYear || item.discCount) && <p className="edition-line">{[item.label, item.country, item.pressingYear, item.discCount && countLabel(item)].filter(Boolean).join(" · ")}</p>}
+        {item?.status === "owned" && item.copy?.lent && <p className="edition-line lent-line">Lent to {item.copy.lent.to}</p>}
         {item?.notes && <p className="notes-line">{item.notes}</p>}
         {view === "list" && item && (item.price !== undefined || item.value !== undefined) && <p className="price-line">{[item.price !== undefined && `Paid ${money.format(item.price)}${item.condition || item.source ? ` (${[conditionLabel(item).toLowerCase(), item.source].filter(Boolean).join(", ")})` : ""}`, item.value !== undefined && `Worth ${money.format(item.value)}`].filter(Boolean).join(" · ")}</p>}
       </div>
@@ -650,11 +652,12 @@ export default function Home() {
   const [director, setDirector] = useState("All");
   const [format, setFormat] = useState("All");
   const [packaging, setPackaging] = useState("All");
+  const [where, setWhere] = useState("All");
   const [sort, setSort] = useState("added");
   const [view, setView] = useState<ViewMode>("grid");
   // The page number belongs to one set of filters; changing any filter goes
   // back to page 1.
-  const filterSignature = [tab, query, genre, director, format, packaging, sort].join("\u0000");
+  const filterSignature = [tab, query, genre, director, format, packaging, where, sort].join("\u0000");
   const [pageState, setPageState] = useState({ page: 1, signature: "" });
   const page = pageState.signature === filterSignature ? pageState.page : 1;
   const setPage = (update: (current: number) => number) => setPageState({ page: update(page), signature: filterSignature });
@@ -844,7 +847,7 @@ export default function Home() {
         // Drop images nothing points at, keeping any the recovery copy needs.
         if (store) {
           const keep = referencedImages(packed);
-          for (const id of referencedImages(previous)) keep.add(id);
+          for (const id of [...referencedImages(previous), ...referencedImages(localStorage.getItem(SWITCH_BACKUP_KEY)), ...freshPhotos]) keep.add(id);
           await store.keepOnly(keep).catch(() => undefined);
         }
       } catch {
@@ -890,6 +893,10 @@ export default function Home() {
 
   const ownedItems = useMemo(() => items.filter((item) => item.status === "owned"), [items]);
   const wantedItems = useMemo(() => items.filter((item) => item.status === "wanted"), [items]);
+  const [copyId, setCopyId] = useState<string | null>(null);
+  const places = useMemo(() => placesOf(items), [items]);
+  const anyLent = ownedItems.some((item) => item.copy?.lent);
+  const whereOptions = [...(anyLent || where === "lent" ? [{ id: "lent", label: "Out on loan" }] : []), ...places.map((place) => ({ id: `at:${place}`, label: place }))];
 
   const currentMetadata = useMemo(() => {
     if (tab === "library") return { genres: uniqueSorted(FILM_LIBRARY.map((film) => film.genre)), directors: directorOptions(FILM_LIBRARY.map((film) => film.director)) };
@@ -925,11 +932,12 @@ export default function Home() {
         if (director !== "All" && !creditIncludes(item.director, director)) return false;
         if (format !== "All" && item.format !== format) return false;
         if (packaging !== "All" && item.packaging !== packaging) return false;
+        if (item.status === "owned" && !isWhere(item, where)) return false;
         return true;
       }).map((item) => ({
         record: { kind: "item" as const, key: item.id, item, shelfNumber: item.status === "owned" ? ownedOrder.get(item.id) : undefined },
         title: normaliseTitle(item.title),
-        haystack: normaliseTitle([item.title, item.director, item.genre, item.edition, item.notes].filter(Boolean).join(" ")),
+        haystack: normaliseTitle([item.title, item.director, item.genre, item.edition, item.notes, ...(item.status === "owned" && item.copy ? [item.copy.place, item.copy.from, item.copy.lent?.to] : [])].filter(Boolean).join(" ")),
       })).filter((entry) => !needle || entry.haystack.includes(needle));
       entries.sort((a, b) => {
         const aItem = (a.record as { item: DiscItem }).item;
@@ -952,7 +960,7 @@ export default function Home() {
       entries = ranked.map((item) => item.entry);
     }
     return entries.map((entry) => entry.record);
-  }, [director, format, genre, items, ownedOrder, packaging, searchQuery, sort, tab]);
+  }, [director, format, genre, items, ownedOrder, packaging, searchQuery, sort, tab, where]);
 
   const statusByFilm = useMemo(() => {
     const map = new Map<string, Set<ShelfStatus>>();
@@ -1180,7 +1188,7 @@ export default function Home() {
   }), [news.upcoming, newsIndex]);
   const upcomingCover = (disc: UpcomingDisc) => <CoverImage title={disc.title} year={disc.year} artworkUrl={disc.filmKey ? libraryArtworkByFilm.get(disc.filmKey) : undefined} />;
   const newsLabels = useMemo(() => new Set(ownedItems.map((item) => (item.label || "").trim().toLowerCase()).filter(Boolean)), [ownedItems]);
-  const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All");
+  const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All" || (tab === "owned" && where !== "All"));
 
   function clearFilters() {
     setQuery("");
@@ -1188,6 +1196,7 @@ export default function Home() {
     setDirector("All");
     setFormat("All");
     setPackaging("All");
+    setWhere("All");
   }
 
   function changeTab(value: string) {
@@ -1198,6 +1207,7 @@ export default function Home() {
     setDirector("All");
     setFormat("All");
     setPackaging("All");
+    setWhere("All");
     setSort(next === "library" ? "az" : "added");
     setProfileMessage("");
   }
@@ -1415,6 +1425,7 @@ export default function Home() {
       artworkUrl: isUploadedImage(draft.artworkUrl) ? draft.artworkUrl : "",
       cover: draft.cover && LOCAL_POSTER.test(draft.cover) ? draft.cover : undefined,
       addedAt: existing?.addedAt || Date.now(),
+      copy: existing?.copy,
     };
     setItems((current) => existing ? current.map((entry) => entry.id === existing.id ? item : entry) : [item, ...current]);
     // What the person saved for a scanned barcode is what it means from now on.
@@ -1478,6 +1489,15 @@ export default function Home() {
     forgetEditionRatings(ids);
   }
 
+  // A copy's story, photos, place and loan (components/your-copy.tsx).
+  async function saveCopy(id: string, copy: CopyDetails | undefined) {
+    const photos = copy?.photos ? await storePhotos(copy.photos) : undefined;
+    setItems((current) => current.map((item) => item.id === id ? { ...item, copy: cleanCopy({ ...copy, photos }) } : item));
+  }
+  function returned(id: string) {
+    setItems((current) => current.map((item) => item.id === id ? { ...item, copy: cleanCopy({ ...item.copy, lent: undefined }) } : item));
+  }
+
   function deleteItem() {
     if (!editingId) return;
     setItems((current) => current.filter((item) => item.id !== editingId));
@@ -1490,7 +1510,7 @@ export default function Home() {
     const rows = [...(status === "wanted" ? wantedItems : ownedItems)].sort((a, b) => a.addedAt - b.addedAt);
     if (!rows.length) return;
 
-    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", ...(status === "owned" ? ["Edition rating"] : []), "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
+    const headings = ["Shelf #", "Title", "Year", "Director", "Genre", ...(status === "owned" ? ["Edition rating"] : []), "Format", "Packaging", "Edition", "Region", "Label", "Country", "Pressing year", "Discs", "Special features", status === "wanted" ? "Target price (AUD)" : "Price paid (AUD)", ...(status === "owned" ? ["Worth now (AUD)", "Condition", "Bought from", "Where found", "Given by", "Why kept", "Stored at", "Lent to", "Lent on"] : []), status === "wanted" ? "Date" : "Date bought", "Notes", "Cover"];
     const values = rows.map((item, index) => [
       index + 1,
       item.title,
@@ -1508,7 +1528,7 @@ export default function Home() {
       item.discCount,
       item.extras,
       item.price,
-      ...(status === "owned" ? [item.value, conditionLabel(item), item.source] : []),
+      ...(status === "owned" ? [item.value, conditionLabel(item), item.source, item.copy?.found, item.copy?.from, item.copy?.why, item.copy?.place, item.copy?.lent?.to, item.copy?.lent?.on] : []),
       item.date,
       item.notes,
       isUploadedImage(item.artworkUrl) ? "Uploaded image" : "",
@@ -1524,10 +1544,12 @@ export default function Home() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  function downloadBackup() {
+  async function downloadBackup() {
     let unreadableData: string | null = null;
     try { if (!canSave.current) unreadableData = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("items"); } catch {}
-    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour: shelf.slice(0, 4), shelf, shelves: curated.shelves, posterChoices, unreadableData };
+    // Photos of copies are kept apart from the items; put them in the file.
+    const photos = Object.fromEntries(await loadPhotos(items.flatMap((item) => item.copy?.photos ?? [])));
+    const data = { app: "disc-archive", version: 2, exportedAt: new Date().toISOString(), items, ratings, topFour: shelf.slice(0, 4), shelf, shelves: curated.shelves, photos, posterChoices, unreadableData };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -1538,7 +1560,7 @@ export default function Home() {
 
   async function restoreBackup(file: File) {
     try {
-      if (file.size > 20 * 1024 * 1024) throw new Error("Backup exceeds 20 MB.");
+      if (file.size > 300 * 1024 * 1024) throw new Error("Backup exceeds 300 MB.");
       const data = JSON.parse(await file.text());
       const records = Array.isArray(data) ? data : data.app === "disc-archive" && (data.version === 1 || data.version === 2) ? data.items : null;
       if (!Array.isArray(records)) throw new Error("Choose a Shelf JSON backup.");
@@ -1547,8 +1569,19 @@ export default function Home() {
       if (!canSave.current) throw new Error("Existing saved data needs recovery first; it has not been overwritten.");
       const merged = new Map(items.map((item) => [item.id, item]));
       let added = 0;
+      const pictures: Record<string, unknown> = !Array.isArray(data) && data.photos && typeof data.photos === "object" ? data.photos : {};
+      let photosBack = 0;
       for (const item of restored as DiscItem[]) {
-        if (!merged.has(item.id)) { merged.set(item.id, item); added++; }
+        // Its photos, where the file has them (as pictures, not references).
+        const saved = cleanCopy({ ...item.copy, photos: item.copy?.photos?.flatMap((ref) => typeof pictures[ref] === "string" ? [pictures[ref]] : isUploadedImage(ref) ? [ref] : []) });
+        const here = merged.get(item.id);
+        // Already here, perhaps from the account: only what it lacks is added.
+        const copy = here ? fillCopy(here.copy, saved) : saved;
+        if (here && copy === here.copy) continue;
+        const photos = copy?.photos ? await storePhotos(copy.photos) : undefined;
+        photosBack += photos?.length ?? 0;
+        merged.set(item.id, { ...(here ?? item), copy: cleanCopy({ ...copy, photos }) });
+        if (!here) added++;
       }
       setItems(Array.from(merged.values()));
       if (!Array.isArray(data) && data.version === 2) {
@@ -1563,7 +1596,7 @@ export default function Home() {
         if (Array.isArray(restoredShelf) && !shelf.length) setShelf(canonicalKeyList(restoredShelf.filter((value: unknown): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
       }
       const shelvesBack = Array.isArray(data) ? 0 : curated.restore(data.shelves);
-      setBackupMessage(`Restored ${added} entries${shelvesBack ? ` and ${shelvesBack} curated ${shelvesBack === 1 ? "shelf, set" : "shelves, set"} to private` : ""}. Existing entries were kept.`);
+      setBackupMessage(`Restored ${added} entries${shelvesBack ? ` and ${shelvesBack} curated ${shelvesBack === 1 ? "shelf, set" : "shelves, set"} to private` : ""}${photosBack ? `, with ${photosBack} photo${photosBack === 1 ? "" : "s"}` : ""}. Existing entries were kept.`);
     } catch (error) {
       setBackupMessage(error instanceof Error ? error.message : "Unable to restore this backup.");
     }
@@ -1743,6 +1776,8 @@ export default function Home() {
           onOpenPerson={openPerson}
           onAddEdition={(film, status) => openLibraryEditor(film, status)}
           onEditItem={openItemEditor}
+          onEditCopy={setCopyId}
+          onReturned={returned}
           accessionFor={(item) => ownedOrder.get(item.id)}
           chosenPoster={posterChoices[route.key]}
           onChoosePoster={(path) => setPosterChoices((current) => {
@@ -1793,9 +1828,9 @@ export default function Home() {
           </section>
           <section className="settings-panel" aria-labelledby="settings-backup">
             <div><h2 id="settings-backup">Backup &amp; restore</h2><p>Your collection, ratings and shelf are saved in this app on this device. Download a backup before changing phones or clearing app data.</p></div>
-            <div className="backup-actions"><Button variant="outline" onClick={downloadBackup} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button></div>
+            <div className="backup-actions"><Button variant="outline" onClick={() => void downloadBackup()} disabled={!hydrated}>Download full backup</Button><Button variant="outline" onClick={() => restoreInput.current?.click()} disabled={!hydrated}>Restore backup</Button></div>
             <input ref={restoreInput} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void restoreBackup(file); event.target.value = ""; }} />
-            <p className="results-note">Backup includes both lists, editions, ratings, your shelf, curated shelves, notes, poster choices and uploaded images. Restore adds missing entries and keeps existing entries.</p>
+            <p className="results-note">Backup includes both lists, editions, ratings, your shelf, curated shelves, notes, poster choices and uploaded images. Photos of your copies are in it too. Restore adds what is missing and keeps what is here.</p>
             {backupMessage && <p role="status">{backupMessage}</p>}
           </section>
           <section className="settings-panel" aria-labelledby="settings-import">
@@ -1855,6 +1890,8 @@ export default function Home() {
               <ArrowRight className="shelf-teaser-arrow" aria-hidden="true" />
             </button>}
           </section>
+
+            <LoansPanel loans={loansOf(ownedItems)} onOpen={(item) => openFilm(filmKey(item.title, item.year))} onReturn={returned} renderCover={(item) => <CoverImage title={item.title} year={item.year} artworkUrl={item.artworkUrl || libraryArtworkByFilm.get(filmKey(item.title, item.year))} cover={item.cover} />} />
 
             <MyShelves curated={curated} bookFor={bookForFilm} onOpen={openCurated} onNew={newCurated} onExplore={() => openExplore()} />
 
@@ -1963,13 +2000,13 @@ export default function Home() {
         </section>
 
         <div className="mobile-filters">
-          <FilterControls compact tab={tab} genres={currentMetadata.genres} directors={currentMetadata.directors} genre={genre} setGenre={setGenre} director={director} setDirector={setDirector} format={format} setFormat={setFormat} packaging={packaging} setPackaging={setPackaging} clear={clearFilters} hasFilters={hasFilters} />
+          <FilterControls compact tab={tab} genres={currentMetadata.genres} directors={currentMetadata.directors} genre={genre} setGenre={setGenre} director={director} setDirector={setDirector} format={format} setFormat={setFormat} packaging={packaging} setPackaging={setPackaging} places={whereOptions} where={where} setWhere={setWhere} clear={clearFilters} hasFilters={hasFilters} />
         </div>
 
         <div className="catalogue-workspace">
           <aside className="filter-panel" aria-label="Catalogue filters">
             <div className="filter-heading"><span>Filter</span><span>{records.length} results</span></div>
-            <FilterControls tab={tab} genres={currentMetadata.genres} directors={currentMetadata.directors} genre={genre} setGenre={setGenre} director={director} setDirector={setDirector} format={format} setFormat={setFormat} packaging={packaging} setPackaging={setPackaging} clear={clearFilters} hasFilters={hasFilters} />
+            <FilterControls tab={tab} genres={currentMetadata.genres} directors={currentMetadata.directors} genre={genre} setGenre={setGenre} director={director} setDirector={setDirector} format={format} setFormat={setFormat} packaging={packaging} setPackaging={setPackaging} places={whereOptions} where={where} setWhere={setWhere} clear={clearFilters} hasFilters={hasFilters} />
             <div className="index-note"><span className="index-rule" /><strong>{FILM_LIBRARY.length} films indexed</strong><p>The reference library supplies film details and bundled poster artwork.</p></div>
           </aside>
 
@@ -2097,7 +2134,7 @@ export default function Home() {
 
             <div className="form-section">
               <span className="form-section-label">Notes &amp; artwork</span>
-              <div className="form-field"><Label htmlFor="notes">Notes</Label><Textarea id="notes" rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Condition, extras, seller, why you want it…" /></div>
+              <div className="form-field"><Label htmlFor="notes">Notes</Label><Textarea id="notes" rows={3} value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} placeholder="Condition, extras, seller, why you want it…" />{draft.status === "owned" && <small>For its story, photos, storage spot and loans, open the film&rsquo;s page.</small>}</div>
               {draft.title.trim() && <EditionCoverPicker filmId={filmKey(draft.title.trim(), Number(draft.year) || undefined)} value={draft.cover} disabled={isUploadedImage(draft.artworkUrl)} onChange={(cover) => setDraft((current) => ({ ...current, cover }))} />}
               <div className="form-field artwork-field">
                 <Label htmlFor="artwork">Your own image <span>optional</span></Label>
@@ -2134,6 +2171,8 @@ export default function Home() {
           </form>
         </SheetContent>
       </Sheet>
+
+      <CopySheet item={items.find((item) => item.id === copyId)} places={places} onSave={saveCopy} onClose={() => setCopyId(null)} />
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Remove this edition?</AlertDialogTitle><AlertDialogDescription>{draft.title ? `${draft.title} will be removed from your ${draft.status === "wanted" ? "wantlist" : "collection"}.` : "This edition will be removed."}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep it</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={deleteItem}>Remove</AlertDialogAction></AlertDialogFooter></AlertDialogContent>

@@ -5,6 +5,7 @@ import { Bookmark, ExternalLink, Plus } from "lucide-react";
 
 import { Accession, DetailBack, DetailMissing, PosterTile, type PosterFilm } from "@/components/detail-shared";
 import { Button } from "@/components/ui/button";
+import { CopyPanel } from "@/components/your-copy";
 import { StarRating } from "@/components/star-rating";
 import type { FilmReference } from "@/app/film-library";
 import { conditionLabel } from "@/lib/conditions";
@@ -27,6 +28,8 @@ export function FilmDetail({
   onOpenPerson,
   onAddEdition,
   onEditItem,
+  onEditCopy,
+  onReturned,
   accessionFor,
   chosenPoster,
   onChoosePoster,
@@ -43,6 +46,8 @@ export function FilmDetail({
   onOpenPerson: (slug: string) => void;
   onAddEdition: (film: FilmReference, status: ShelfStatus) => void;
   onEditItem: (item: DiscItem) => void;
+  onEditCopy: (id: string) => void;
+  onReturned: (id: string) => void;
   accessionFor: (item: DiscItem) => number | undefined;
   chosenPoster?: string;
   onChoosePoster: (path: string | null) => void;
@@ -127,6 +132,7 @@ export function FilmDetail({
                   {item.status === "owned" && <StarRating value={ratingOf(item.id)} onChange={(value) => onRate(item.id, value)} label={`your ${item.edition || item.format || "copy"} of ${film.title}`} />}
                 </div>
                 <Button type="button" variant="ghost" size="sm" onClick={() => onEditItem(item)}>Edit</Button>
+                {item.status === "owned" && <CopyPanel item={item} title={film.title} onEdit={() => onEditCopy(item.id)} onReturn={() => onReturned(item.id)} />}
               </li>
             ))}
           </ul>

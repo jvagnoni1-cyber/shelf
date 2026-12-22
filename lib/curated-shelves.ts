@@ -5,6 +5,7 @@ import { bookendSettingsFrom, type BookendSettings } from "./bookend-settings";
 import type { ShelfBook } from "../components/display-shelf";
 import { isSpineDesign, type SpineDesign } from "./spine-designs";
 import { hashOf } from "./cloud-sync";
+import { clipText } from "./copy-details";
 import { canonicalFilmKey } from "./film-keys";
 
 export const SHELF_FILMS = 30;
@@ -38,7 +39,7 @@ export type ShelfBase = Record<string, { hash: string; at: string }>;
 
 const BUNDLED = /^\/posters\/[a-f0-9]{16}\.(jpg|png|webp)$/;
 const ID = /^[A-Za-z0-9]{12,24}$/;
-const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
+const text = clipText;
 
 export const isShelfId = (value: string) => ID.test(value);
 /** 16 letters and digits: enough that a link can't be guessed. */

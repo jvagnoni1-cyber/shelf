@@ -8,7 +8,7 @@
 // localStorage as before, so nothing is lost.
 
 export const IMAGE_REF = /^idb:[a-f0-9]{16}$/;
-const DATA_URL = /^data:image\/(webp|jpeg|png);base64,/;
+export const DATA_URL = /^data:image\/(webp|jpeg|png);base64,/;
 
 export type ImageStore = {
   put(entries: Map<string, string>): Promise<void>;
@@ -57,7 +57,8 @@ export function referencedImages(saved: string | unknown[] | null): Set<string> 
 // Parsed saved collection -> the same records with images put back. A
 // reference whose image is missing becomes "" (the bundled poster shows).
 export async function unpackItems(records: unknown[], store: ImageStore | null): Promise<unknown[]> {
-  const ids = [...referencedImages(records)];
+  // Covers only. Photos of copies stay references until they are shown.
+  const ids = [...referencedImages(records.map((record) => record && typeof record === "object" ? (record as WithArtwork).artworkUrl : ""))];
   if (!ids.length) return records;
   let images = new Map<string, string>();
   if (store) {

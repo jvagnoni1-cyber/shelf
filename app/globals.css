@@ -3001,3 +3001,50 @@ body { overflow-x: clip; }
 .curated-missing > p { margin: 6px 0 0; color: var(--muted-foreground); font-size: .9rem; }
 .curated-missing .public-grid { margin-top: 16px; }
 .save-shelf { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+
+/* Your copy: story, photos, place and loan (12.47, components/your-copy.tsx) */
+.edition-card { flex-wrap: wrap; }
+.edition-card > div:first-child { flex: 1; }
+.edition-card .copy-panel, .edition-card .copy-start { flex: 1 0 100%; }
+.edition-card .copy-start { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1.5px dashed var(--rule-strong); border-radius: 12px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.copy-start:hover { border-color: var(--ink); }
+.copy-start svg { flex: 0 0 auto; width: 22px; height: 22px; }
+.copy-start span { display: grid; gap: 3px; }
+.copy-start small { color: var(--muted-foreground); font-size: .84rem; line-height: 1.4; }
+.copy-panel { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--ink); }
+.copy-loan { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 12px; border: 1px solid #c9a24a; border-radius: 12px; }
+.copy-loan.overdue { border-color: #e5786d; }
+.copy-loan svg { flex: 0 0 auto; width: 20px; height: 20px; }
+.copy-loan span { display: grid; flex: 1; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.copy-loan small { color: var(--muted-foreground); font-size: .82rem; }
+.overdue small, small.overdue { color: #f0a59c !important; }
+.copy-loan button, .edition-card .copy-edit { min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 999px; background: none; color: var(--ink); font: 600 .82rem/1 var(--sans); white-space: nowrap; cursor: pointer; }
+.copy-edit { justify-self: start; }
+.copy-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.copy-photos li { position: relative; }
+.copy-photos img, .copy-photo-wait { display: block; width: 84px; height: 84px; border-radius: 10px; background: var(--rule); object-fit: cover; }
+.edition-card .copy-photos button { padding: 0; border: 0; border-radius: 10px; background: none; cursor: zoom-in; }
+.copy-photo-remove { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--rule-strong); border-radius: 50%; background: #16161a; color: #fff; cursor: pointer; }
+.copy-photo-remove svg { width: 15px; height: 15px; }
+.copy-why { margin: 0; font-size: .98rem; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.copy-facts { display: grid; gap: 6px; margin: 0; }
+.edition-card .copy-facts div { display: grid; grid-template-columns: 56px 1fr; gap: 10px; font-size: .9rem; line-height: 1.4; }
+.copy-facts dt { color: var(--muted-foreground); }
+.copy-facts dd { margin: 0; overflow-wrap: anywhere; }
+.copy-facts svg { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
+:is(.copy-panel, .copy-form, .edition-card, .loan-list) button:focus-visible { outline: 2px solid #c9a24a; outline-offset: 3px; }
+.copy-viewer { width: min(94vw, 900px); max-width: none !important; padding: 44px 14px 14px; }
+.copy-viewer img { display: block; max-width: 100%; max-height: 74dvh; margin: 0 auto; border-radius: 8px; }
+.copy-viewer-steps { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.copy-form small { color: var(--muted-foreground); line-height: 1.45; }
+.copy-form .form-section > button { justify-self: start; }
+.lent-line { color: #d9b765; font-weight: 600; }
+.loan-list { display: grid; gap: 4px; margin: 14px 0 0; padding: 0; list-style: none; }
+.loan-list li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.loan-list .show-all { flex: 0 0 auto; min-height: 38px; margin: 0; padding: 0 14px; font-size: .82rem; }
+.loan-film { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.loan-film .cover-art { flex: 0 0 auto; width: 44px; aspect-ratio: 2 / 3; border-radius: 5px; overflow: hidden; }
+.loan-film > span:last-child { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.loan-film small { color: var(--muted-foreground); font-size: .8rem; }
+.copy-form .form-section { display: grid; gap: 14px; }
+.copy-form .form-section > * { margin-block: 0; }

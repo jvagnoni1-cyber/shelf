@@ -417,6 +417,14 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Shelf cases**: `lib/shelf-cases.ts` saves the ten shelf films' format, label etc. in `bookends.cases`, so spines are right when the collection is hidden. `stateHash` ignores `cases` on purpose (a stale device must not look changed and overwrite a newer shelf); `casesAreOld` sends them when nothing else differs.
 - Next: step 2, curated shelves.
 
+## v12.47: your copy (story, photos, place, loan), and a sync fix
+
+- **Sync fix**: `rowHash` hashed every column of a downloaded row, including `user_id`, so editions that came down looked changed here and were sent back, sometimes over a newer edit. It now hashes a fixed list (`HASHED`); add new synced columns there (left out when empty). `oldPulledHash` recognises fingerprints saved by earlier versions.
+- `item.copy` (`lib/copy-details.ts`): found, from, why, place, `lent {to,on,due}`, photos. Private everywhere. Syncs as `editions.copy_details` once `supabase/copy-details.sql` is run (same pattern as grades); until then it stays on the device.
+- **Photos** (`lib/copy-photos.ts`): up to 6, 1200px, in IndexedDB. The item keeps `idb:` references, loaded only when shown. They never sync; the backup holds them under `photos`, and restoring also fills in photos for copies that are already here. `freshPhotos` keeps the tidy-up from removing pictures not saved yet.
+- `components/your-copy.tsx`: panel on the film page, form sheet, "Out on loan" on Profile. Collection has a "Where" filter (on loan, or a storage spot), shown once there is one. Search finds spots, givers and borrowers. CSV export has six new columns.
+- `clipText` cuts text without splitting an emoji, which Postgres refuses.
+
 ## v12.46: Explore, saved shelves, comparing
 
 - `supabase/explore.sql` (also in `schema.sql`; needs `curated-shelves.sql` first): `explore_shelves(term, following, skip)`, `save_shelf(shelf_id, keep)` (null just asks), `my_saved_shelves()`, table `saved_shelves` (functions only, no direct access). Tested on Postgres 16.
