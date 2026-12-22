@@ -46,6 +46,7 @@ import { StarRating } from "../components/star-rating";
 import { creditIncludes, directorOptions } from "../lib/directors";
 import { regionLabel, regionOptions, regionWarning } from "../lib/regions";
 import { CONDITIONS, conditionId, conditionLabel, gradeFrom, splitCondition, type ConditionId } from "../lib/conditions";
+import { dateText } from "../lib/upcoming";
 import { reportOn } from "../lib/collection-report";
 import { CollectionReportPage } from "../components/collection-report-page";
 import { ChipGroup } from "../components/chip-group";
@@ -66,6 +67,7 @@ import { AccountPanel, initialsOf } from "../components/account-panel";
 import { DEFAULT_SPINE_DESIGN, isSpineDesign, type SpineDesign, type SpineFilm } from "../components/movie-spine";
 import { ShelfAppearance } from "../components/shelf-appearance";
 import { NewsPage, NewsTeaser } from "../components/news";
+import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../components/coming-soon";
 import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
 import { useCloudAccount } from "../lib/use-cloud-account";
@@ -78,7 +80,7 @@ import { markWelcomeSeen, Welcome, welcomeSeen, type WelcomeAction } from "../co
 
 type ShelfTab = ShelfStatus | "library" | "home";
 type ViewMode = "grid" | "list" | "shelves";
-type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
+type AppRoute = { kind: "tab" } | { kind: "profile" } | { kind: "people" } | { kind: "news" } | { kind: "user"; username: string } | { kind: "shelf" } | { kind: "settings" } | { kind: "value" } | { kind: "report" } | { kind: "soon" } | { kind: "film"; key: string } | { kind: "person"; slug: string };
 
 function parseRoute(hash: string): AppRoute {
   if (/^#\/shelf\/?$/.test(hash)) return { kind: "shelf" };
@@ -89,6 +91,7 @@ function parseRoute(hash: string): AppRoute {
   if (user) return { kind: "user", username: user[1].toLowerCase() };
   if (/^#\/settings\/?$/.test(hash)) return { kind: "settings" };
   if (/^#\/value\/?$/.test(hash)) return { kind: "value" };
+  if (/^#\/coming-soon\/?$/.test(hash)) return { kind: "soon" };
   if (/^#\/report\/?$/.test(hash)) return { kind: "report" };
   const match = hash.match(/^#\/(film|person)\/(.+)$/);
   if (!match) return { kind: "tab" };
@@ -194,7 +197,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.38";
+const APP_VERSION = "12.39";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -216,6 +219,11 @@ const money = new Intl.NumberFormat("en-AU", {
 });
 
 const LIBRARY_BY_KEY = new Map(FILM_LIBRARY.map((film) => [filmKey(film.title, film.year), film]));
+const LIBRARY_BY_TITLE = new Map<string, FilmReference[]>();
+for (const film of FILM_LIBRARY) {
+  const title = normaliseTitle(film.title);
+  LIBRARY_BY_TITLE.set(title, [...(LIBRARY_BY_TITLE.get(title) ?? []), film]);
+}
 
 function blankDraft(status: ShelfStatus = "owned"): DraftItem {
   return {
@@ -683,6 +691,10 @@ export default function Home() {
     window.location.hash = "/value";
     window.scrollTo({ top: 0 });
   }
+  function openSoon() {
+    window.location.hash = "/coming-soon";
+    window.scrollTo({ top: 0 });
+  }
   function openReport() {
     window.location.hash = "/report";
     window.scrollTo({ top: 0 });
@@ -1108,7 +1120,7 @@ export default function Home() {
     })];
   }, [route.kind, ownedItems, ownedOrder, posterChoices, libraryArtworkByFilm]);
   // News & sales: fetched only for the News page and Home.
-  const news = useNews(route.kind === "news" || (route.kind === "tab" && tab === "home"));
+  const news = useNews(route.kind === "news" || route.kind === "soon" || (route.kind === "tab" && tab === "home"));
   const newsIndex = useMemo<FilmIndex>(() => {
     const index: FilmIndex = new Map();
     for (const item of items) {
@@ -1120,6 +1132,15 @@ export default function Home() {
     }
     return index;
   }, [items]);
+  const upcoming = useMemo<UpcomingDisc[] | null>(() => news.upcoming && news.upcoming.map((disc) => {
+    const title = normaliseTitle(disc.title);
+    // Sources can disagree on a film's year by one.
+    const near = (year: number) => !disc.year || Math.abs(year - disc.year) <= 1;
+    const film = LIBRARY_BY_TITLE.get(title)?.find((entry) => near(entry.year));
+    const own = newsIndex.get(title);
+    return { ...disc, mine: own && (!own.years.size || [...own.years].some(near)) ? own.status : undefined, filmKey: film && filmKey(film.title, film.year) };
+  }), [news.upcoming, newsIndex]);
+  const upcomingCover = (disc: UpcomingDisc) => <CoverImage title={disc.title} year={disc.year} artworkUrl={disc.filmKey ? libraryArtworkByFilm.get(disc.filmKey) : undefined} />;
   const newsLabels = useMemo(() => new Set(ownedItems.map((item) => (item.label || "").trim().toLowerCase()).filter(Boolean)), [ownedItems]);
   const hasFilters = Boolean(query || genre !== "All" || director !== "All" || format !== "All" || packaging !== "All");
 
@@ -1253,6 +1274,17 @@ export default function Home() {
     setScannedCode(null);
     setEditorRun((run) => run + 1);
     setDraft({ ...blankDraft(status), format: lastFormat(), title: film.title, year: String(film.year), director: film.director, genre: film.genre, artworkUrl: "" });
+    setEditorOpen(true);
+  }
+
+  /** The wantlist form for a disc from Coming soon, with what is known of it. */
+  function wantUpcoming(disc: UpcomingDisc) {
+    const film = disc.filmKey ? LIBRARY_BY_KEY.get(disc.filmKey) : undefined;
+    setEditingId(null);
+    setMoreOpen(true);
+    setScannedCode(null);
+    setEditorRun((run) => run + 1);
+    setDraft({ ...blankDraft("wanted"), format: disc.uhd ? "4K UHD" : "Blu-ray", title: film?.title ?? disc.title, year: String(film?.year ?? disc.year ?? ""), director: film?.director ?? "", genre: film?.genre ?? "", label: disc.label, notes: `Due ${dateText(disc)}${disc.when.length > 4 ? ` ${disc.when.slice(0, 4)}` : ""}` });
     setEditorOpen(true);
   }
 
@@ -1762,6 +1794,7 @@ export default function Home() {
               })}</div> : <div className="home-empty"><Film /><div><strong>Your physical shelf starts here.</strong><p>Add a DVD, Blu-ray, 4K or VHS edition, then it will appear on your profile.</p></div><Button onClick={openBlankEditor}><Plus /> Add a title</Button></div>}
             </section>
         </div>}
+        {route.kind === "soon" && <ComingSoonPage discs={upcoming} status={news.status} labels={newsLabels} onBack={() => changeTab("home")} onOpenFilm={openFilm} onWant={wantUpcoming} renderCover={upcomingCover} />}
         {route.kind === "news" && <NewsPage news={news.data} status={news.status} onRefresh={news.refresh} index={newsIndex} labels={newsLabels} onBack={() => changeTab("home")} />}
         {route.kind === "people" && (me ? <PeoplePage me={me} onOpenUser={openUser} onBack={openProfile} /> : <section className="people-page"><h1>Find people</h1><p className="people-empty">Sign in to find and follow your friends.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
         {route.kind === "user" && (me ? <PublicProfilePage key={route.username} username={route.username} me={me} renderPoster={renderPoster} filmForKey={filmForKey} onOpenFilm={openFilm} onOpenOwnProfile={openProfile} onBack={() => window.history.length > 1 ? window.history.back() : openPeople()} /> : <section className="people-page"><h1>@{route.username}</h1><p className="people-empty">Sign in to see their shelf.</p><Button type="button" onClick={openSettings}>Sign in or create an account</Button></section>)}
@@ -1816,6 +1849,8 @@ export default function Home() {
                 return <button type="button" key={key} className="home-pick" onClick={() => openFilm(key)}><span className="sr-only">Open {film.title} ({film.year})</span><CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} /><span className="home-pick-title" aria-hidden="true">{film.title}</span><span className="home-pick-meta" aria-hidden="true">{film.year} · {film.director}</span></button>;
               })}</div>
             </section>
+
+            <ComingSoonTeaser discs={upcoming} onOpen={openSoon} renderCover={upcomingCover} />
 
             <NewsTeaser news={news.data} status={news.status} index={newsIndex} onOpen={openNews} />
           </div>

@@ -1,5 +1,5 @@
 // App caches are disposable. Collection data lives in localStorage and is never cleared here.
-const CACHE_NAME = "shelf-app-v12.38";
+const CACHE_NAME = "shelf-app-v12.39";
 const LOGO_CACHE = "shelf-logos-v1";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 self.addEventListener("install", (event) => {

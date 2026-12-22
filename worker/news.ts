@@ -1,3 +1,5 @@
+import { mergeUpcoming, upcomingFrom, type Upcoming } from "../lib/upcoming";
+
 /** /api/news : physical-media news for the News page, gathered by the Worker
  * so the app never calls other sites itself.
  *
@@ -5,6 +7,10 @@
  *    releases), blu-ray.com new releases (out this week) and Eureka's news.
  *  - Sales and pre-orders: the public product lists of Vinegar Syndrome (US)
  *    and Via Vision / Imprint (Australia), read from their Shopify stores.
+ *
+ *  - Coming soon: release dates read out of the same blu-ray.com news feed.
+ *    Its terms allow the RSS feeds and forbid crawling its pages (the release
+ *    calendar included), so only the feeds are read.
  *
  * Only headlines, short excerpts, prices and links are kept; every item links
  * back to its source. Results are cached at the edge for 30 minutes. */
@@ -24,7 +30,7 @@ export type NewsItem = {
 export type SaleProduct = { title: string; price: number; was: number; url: string };
 export type Sale = { id: string; store: string; region: string; currency: string; name: string; url: string; count: number; more: boolean; maxOff: number; products: SaleProduct[] };
 export type Preorder = { title: string; store: string; region: string; currency: string; price: number; url: string; date: string };
-export type NewsPayload = { updated: string; items: NewsItem[]; sales: Sale[]; preorders: Preorder[]; failed: string[] };
+export type NewsPayload = { updated: string; items: NewsItem[]; sales: Sale[]; preorders: Preorder[]; upcoming: Upcoming[]; failed: string[] };
 
 const UA = "Mozilla/5.0 (compatible; ShelfNews/1.0; +https://github.com/jvagnoni1-cyber/shelf)";
 const HALF_HOUR = 1800;
@@ -63,20 +69,28 @@ function tag(block: string, name: string) {
 }
 
 export type FeedEntry = { title: string; url: string; date: string; summary: string };
+type FullEntry = FeedEntry & { text: string };
 
 /** Reads RSS 2.0 or Atom without a DOM (Workers have none). */
 export function parseFeed(xml: string): FeedEntry[] {
+  return parseFull(xml).map(({ title, url, date, summary }) => ({ title, url, date, summary }));
+}
+
+/** The same, with the whole text: release dates come at the end of it. */
+function parseFull(xml: string): FullEntry[] {
   const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
   return blocks.map((block) => {
     const atomLink = block.match(/<link[^>]*href="([^"]+)"/i)?.[1];
     const url = decodeEntities(tag(block, "link") || atomLink || tag(block, "guid"));
     const when = tag(block, "pubDate") || tag(block, "published") || tag(block, "updated") || tag(block, "dc:date");
     const time = Date.parse(when);
+    const text = plainText(tag(block, "description") || tag(block, "summary") || tag(block, "content"));
     return {
       title: plainText(tag(block, "title")),
       url,
       date: Number.isFinite(time) ? new Date(time).toISOString() : "",
-      summary: excerpt(plainText(tag(block, "description") || tag(block, "summary") || tag(block, "content"))),
+      summary: excerpt(text),
+      text,
     };
   }).filter((entry) => entry.title && /^https:\/\//.test(entry.url));
 }
@@ -131,6 +145,11 @@ export function newsFrom(entries: FeedEntry[], source: string, fixedKind?: NewsK
 
 /** New releases list the same film once per edition: keep one card per film,
  * with every format it is out on. */
+export function upcomingIn(xml: string, now: number): Upcoming[] {
+  const discs = parseFull(xml).flatMap((entry) => upcomingFrom({ ...entry, text: entry.text.replace(/\.*\s*Read full article at Blu-ray\.com.*$/i, ".") }, labelOf));
+  return mergeUpcoming([discs], new Date(now).toISOString().slice(0, 10));
+}
+
 export function mergeReleases(items: NewsItem[]): NewsItem[] {
   const byFilm = new Map<string, NewsItem>();
   for (const item of items) {
@@ -241,8 +260,13 @@ export async function gatherNews(fetcher: Fetcher, now = Date.now()): Promise<Ne
   const attempt = async <T>(name: string, job: () => Promise<T>, fallback: T) => {
     try { return await job(); } catch { failed.push(name); return fallback; }
   };
+  let upcoming: Upcoming[] = [];
   const [bluray, releases, eureka, ...stores] = await Promise.all([
-    attempt("blu-ray.com", async () => newsFrom(parseFeed(await getText(fetcher, "https://www.blu-ray.com/rss/newsfeed.xml")), "Blu-ray.com"), [] as NewsItem[]),
+    attempt("blu-ray.com", async () => {
+      const xml = await getText(fetcher, "https://www.blu-ray.com/rss/newsfeed.xml");
+      upcoming = upcomingIn(xml, now);
+      return newsFrom(parseFeed(xml), "Blu-ray.com");
+    }, [] as NewsItem[]),
     attempt("blu-ray.com releases", async () => mergeReleases(newsFrom(parseFeed(await getText(fetcher, "https://www.blu-ray.com/rss/newreleasesfeed.xml")), "Blu-ray.com", "release")), [] as NewsItem[]),
     attempt("Eureka", async () => newsFrom(parseFeed(await getText(fetcher, "https://eurekavideo.co.uk/feed/")), "Eureka"), [] as NewsItem[]),
     ...STORES.map((store) => attempt(store.name, () => storeNews(fetcher, store), { sales: [] as Sale[], preorders: [] as Preorder[] })),
@@ -255,17 +279,23 @@ export async function gatherNews(fetcher: Fetcher, now = Date.now()): Promise<Ne
     .slice(0, 160);
   const preorders = stores.flatMap((store) => store.preorders).sort((a, b) => (b.date || "").localeCompare(a.date || "")).slice(0, 40);
   const sales = stores.flatMap((store) => store.sales).sort((a, b) => b.maxOff - a.maxOff);
-  return { updated: new Date(now).toISOString(), items, sales, preorders, failed };
+  return { updated: new Date(now).toISOString(), items, sales, preorders, upcoming, failed };
 }
 
 export async function handleNews(request: Request, waitUntil: (promise: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(request.url);
-  const cacheKey = new Request(`${url.origin}/api/news?v=1`);
+  const cacheKey = new Request(`${url.origin}/api/news?v=2`);
   const edge = typeof caches !== "undefined" ? (caches as unknown as { default: Cache }).default : undefined;
   const hit = await edge?.match(cacheKey);
   if (hit) return hit;
   const fetcher: Fetcher = (target) => fetch(target, { headers: { "user-agent": UA, accept: "application/json, application/rss+xml, application/xml, text/xml, */*" }, cf: { cacheTtl: HALF_HOUR, cacheEverything: true } } as RequestInit);
   const payload = await gatherNews(fetcher);
+  // The feed holds about three weeks of news, and discs are announced months
+  // ahead: earlier finds are kept beside it for as long as the edge keeps them.
+  const upcomingKey = new Request(`${url.origin}/api/news/upcoming?v=1`);
+  const earlier = await edge?.match(upcomingKey).then((kept) => kept?.json() as Promise<Upcoming[]> | undefined).catch(() => undefined);
+  if (Array.isArray(earlier)) payload.upcoming = mergeUpcoming([payload.upcoming, earlier], payload.updated.slice(0, 10));
+  if (edge && payload.upcoming.length) waitUntil(edge.put(upcomingKey, new Response(JSON.stringify(payload.upcoming), { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=7776000" } })));
   const empty = !payload.items.length && !payload.sales.length;
   const response = Response.json(payload, { headers: { "Cache-Control": empty ? "no-store" : `public, max-age=${HALF_HOUR / 2}` } });
   if (edge && !empty) {

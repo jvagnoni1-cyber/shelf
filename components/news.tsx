@@ -139,7 +139,7 @@ export function NewsPage({ news, status, onRefresh, index, labels, onBack }: {
         </section>
       )}
 
-      <p className="news-credit"><Newspaper aria-hidden="true" /> Headlines from Blu-ray.com and Eureka; sales and pre-orders from the Vinegar Syndrome and Via Vision &amp; Imprint stores. Every link opens the original site. Criterion and Arrow news arrives through Blu-ray.com.</p>
+      <p className="news-credit"><Newspaper aria-hidden="true" /> Headlines and release dates from Blu-ray.com and Eureka; sales and pre-orders from the Vinegar Syndrome and Via Vision &amp; Imprint stores. Every link opens the original site. Criterion and Arrow news arrives through Blu-ray.com.</p>
     </section>
   );
 }

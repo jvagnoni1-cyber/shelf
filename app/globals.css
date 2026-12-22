@@ -2809,3 +2809,39 @@ body { overflow-x: clip; }
   .report-best { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .report-labels li { grid-template-columns: minmax(0, 120px) 1fr 3ch; gap: 10px; }
 }
+
+/* v12.39 Coming soon */
+.soon-page { display: grid; gap: 22px; width: min(100%, 760px); margin: 0 auto; padding-bottom: 40px; }
+.soon-header h1 { margin: 0; color: var(--ink); font: 800 clamp(2.3rem, 8vw, 3.4rem)/1 var(--display); letter-spacing: -.035em; }
+.soon-header p { margin: 10px 0 0; color: var(--ink-soft); font-size: 1.05rem; }
+.soon-month { display: grid; gap: 4px; margin-top: 12px; }
+.soon-month h2, .soon-shops h2 { margin: 0 0 6px; color: var(--ink); font: 700 1.3rem/1.2 var(--display); letter-spacing: -.015em; }
+.soon-list { margin: 0; padding: 0; list-style: none; }
+.soon-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.soon-cover, .soon-cover-button { display: block; width: 58px; }
+.soon-cover > * { width: 100%; aspect-ratio: 2 / 3; border-radius: 5px; overflow: hidden; }
+.soon-blank { display: grid; place-items: center; background: #17171a; color: #6d6d75; }
+.soon-blank svg { width: 22px; height: 22px; }
+.soon-text { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.soon-text strong { color: var(--ink); font-size: 1rem; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.soon-text strong span, .soon-meta { color: var(--ink-soft); font-weight: 400; }
+.soon-meta { font-size: .86rem; }
+.soon-text a, .soon-shops a { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; color: var(--ink-soft); font-size: .82rem; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule-strong); }
+.soon-text a:hover, .soon-shops a:hover { color: var(--ink); }
+.soon-text a svg, .soon-shops a svg { width: 12px; height: 12px; }
+.soon-side { display: grid; justify-items: end; gap: 6px; text-align: right; }
+.soon-date { color: var(--ink); font: 700 1rem/1.2 var(--sans); white-space: nowrap; }
+.soon-want { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 13px; border: 1px solid var(--rule-strong); border-radius: 999px; color: var(--ink); font-size: .86rem; font-weight: 600; }
+.soon-want:hover { border-color: var(--ink); }
+.soon-want svg, .soon-state svg { width: 14px; height: 14px; }
+.soon-state { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; color: var(--gold); font-size: .82rem; font-weight: 600; }
+.soon-own { color: var(--ink-soft); font-size: .76rem; }
+.soon-shops { margin-top: 18px; padding-top: 22px; border-top: 1px solid var(--rule-strong); }
+.soon-shops dl { display: grid; gap: 10px; margin: 0; }
+.soon-shops dl > div { display: grid; grid-template-columns: 130px 1fr; align-items: baseline; gap: 14px; }
+.soon-shops dt { color: var(--ink-soft); font-size: .86rem; }
+.soon-shops dd { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; }
+.soon-shops a { min-height: 36px; color: var(--ink); font-size: .92rem; }
+.soon-note { margin: 0; color: var(--ink-soft); font-size: .82rem; line-height: 1.55; }
+.home-pick-meta svg { display: inline; width: 11px; height: 11px; vertical-align: -1px; }
+@media (max-width: 480px) { .soon-shops dl > div { grid-template-columns: 1fr; gap: 0; } }

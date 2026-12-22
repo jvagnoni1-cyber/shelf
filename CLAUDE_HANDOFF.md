@@ -382,3 +382,10 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - Director portraits: `scripts/bundle-faces.mjs` writes `public/data/faces/<shard>.json` (base64 WebP, 256 files, 15 MB), matched through a film each person directed. Run it again after the library grows. Packed because Cloudflare allows 20,000 files and the build is at about 17,400.
 - Format colours are fixed per format and checked for colour-blind separation on the dark surface; keep `FORMAT_COLOURS` order.
 - "Share as picture" draws a 1080×1920 PNG on the device (`lib/report-image.ts`); nothing is uploaded. It leaves out prices and worth.
+
+## v12.39 — Coming soon
+
+- `#/coming-soon` (`components/coming-soon.tsx`), opened from a row on Home. `lib/upcoming.ts` reads release dates out of the blu-ray.com **news RSS feed** that `/api/news` already fetches (`upcoming` in the payload) and splits monthly label lists into one entry per film.
+- **Sources, checked 2026-12-22.** blu-ray.com's legal page allows its RSS feeds and forbids crawling its pages, including the release calendar: do not scrape it. The terms of Umbrella, Second Sight and Via Vision/Imprint forbid automated reading, so Coming soon only links to their pre-order pages. Criterion and Kino Lorber block automated visits. The older sales and pre-order lists on the News page still read Via Vision's store (`STORES` in `worker/news.ts`): the owner has been told and is to decide.
+- The feed holds about three weeks, so earlier finds are kept on the device (`disc-archive:upcoming:v1`) and, best effort, in the edge cache.
+- "Want" opens the wantlist form filled in with label, format and "Due …" in the notes.
