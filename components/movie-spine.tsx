@@ -72,9 +72,9 @@ function watch(element: Element, onVisible: () => void) {
   return () => { watchers.delete(element); observer?.unobserve(element); };
 }
 
-function useNearScreen() {
+function useNearScreen(eager: boolean) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [near, setNear] = useState(false);
+  const [near, setNear] = useState(eager);
   useEffect(() => {
     const element = ref.current;
     if (!element || near) return;
@@ -223,9 +223,9 @@ export function ArchiveSpine({ film, info }: DesignProps) {
 const DESIGNS = { cinematic: CinematicSpine, filmstrip: FilmstripSpine, original: OriginalSpine, archive: ArchiveSpine };
 
 /** A film's case, spine out. Fills its parent; the parent sets the slot. */
-export function MovieSpine({ film, design, className = "" }: { film: SpineFilm; design: SpineDesign; className?: string }) {
+export function MovieSpine({ film, design, className = "", eager = false }: { film: SpineFilm; design: SpineDesign; className?: string; /** Draw the art at once: this spine is already on screen. */ eager?: boolean }) {
   const info = caseInfo(film);
-  const [ref, near] = useNearScreen();
+  const [ref, near] = useNearScreen(eager);
   // Poster first, then the backdrop; a failed image drops to the next.
   const sources = [film.coverSrc, film.assets?.posterUrl, film.assets?.backdropUrl].filter((value): value is string => Boolean(value));
   const [failed, setFailed] = useState<string[]>([]);

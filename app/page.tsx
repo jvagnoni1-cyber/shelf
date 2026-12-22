@@ -60,7 +60,7 @@ import { CollectionValuePage } from "../components/collection-value-page";
 import { valueCollection } from "@/lib/collection-value";
 import { catalogueNumber, hasPeopleIndex, loadPeopleIndex, posterVariants, searchPeople } from "../lib/people";
 import { useFilmCredits } from "../lib/use-credits";
-import { BOOKEND_DESIGNS, BookendArt, bookendSettingsFrom, DEFAULT_BOOKENDS, ENGRAVING_LIMIT, type BookendSettings } from "../components/bookends";
+import { BookendPicker, bookendSettingsFrom, DEFAULT_BOOKENDS, type BookendSettings } from "../components/bookends";
 import { DisplayShelf, ShelfStats, SHELF_LIMIT, ShelfTeaserSpines, spineStyleFor, type ShelfBook } from "../components/display-shelf";
 import { LibraryStacks, type StackBook } from "../components/library-stacks";
 import { AccountPanel, initialsOf } from "../components/account-panel";
@@ -202,7 +202,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.43";
+const APP_VERSION = "12.44";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -1671,24 +1671,7 @@ export default function Home() {
               {SHELF_THEMES.map(([id, label]) => <label key={id} className="den-theme-option"><input type="radio" name="shelf-theme" value={id} checked={shelfTheme === id} onChange={() => chooseShelfTheme(id)} /><span className={`den-theme-swatch ${id}`} aria-hidden="true" />{label}</label>)}
             </div>
           </fieldset>
-          <section className="den-bookends" aria-labelledby="den-bookends-title">
-            <h2 id="den-bookends-title">Bookends</h2>
-            {(["left", "right"] as const).map((side) => <fieldset key={side} className="den-bookend-side">
-              <legend>{side === "left" ? "Left" : "Right"}</legend>
-              <div className="den-bookend-options">
-                {BOOKEND_DESIGNS.map(([id, label]) => <label key={id} className="den-bookend-option" title={label}>
-                  <input type="radio" name={`bookend-${side}`} value={id} checked={bookends[side] === id} onChange={() => changeBookends({ [side]: id })} />
-                  <BookendArt design={id} side={side} />
-                  <span className="sr-only">{label}</span>
-                </label>)}
-              </div>
-            </fieldset>)}
-            <label className="den-engraving">
-              <span>Engraving</span>
-              <input type="text" value={bookends.name} maxLength={ENGRAVING_LIMIT} placeholder="The Collection" autoComplete="off" onChange={(event) => changeBookends({ name: event.target.value })} />
-              <small>Your name on the brass plate, up to {ENGRAVING_LIMIT} letters.</small>
-            </label>
-          </section>
+          <BookendPicker value={bookends} onChange={changeBookends} />
           {shelfCandidates.length > 0 && shelfBooks.length < SHELF_LIMIT && <section className="den-wings" aria-labelledby="den-wings-title">
             <div className="den-wings-heading"><h2 id="den-wings-title">Waiting in the wings</h2><p>Films you own. Tap one to put it on the shelf.</p></div>
             <ul className="den-wings-row">

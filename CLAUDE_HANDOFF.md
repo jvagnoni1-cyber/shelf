@@ -416,3 +416,8 @@ The owner doesn't want Shelf to become another film-rating app. Stars now rate t
 - **Who can see what**: `supabase/privacy.sql` (also in `schema.sql`) adds `show_profile`, `show_collection`, `show_wantlist`, `show_ratings`. Existing accounts keep showing everything; new ones start with the three lists hidden. Enforced in the `profiles` policy, `public_editions`, `public_user_state` and `shared_shelf`, never in the app alone. The shelf link works even when `show_profile` is off. Like `share_link`, the columns are NOT in `PROFILE_COLUMNS`; `getPrivacy` returns "unavailable" until the SQL is run. UI: `components/privacy-choices.tsx`, in Settings and as a welcome step.
 - **Shelf cases**: `lib/shelf-cases.ts` saves the ten shelf films' format, label etc. in `bookends.cases`, so spines are right when the collection is hidden. `stateHash` ignores `cases` on purpose (a stale device must not look changed and overwrite a newer shelf); `casesAreOld` sends them when nothing else differs.
 - Next: step 2, curated shelves.
+
+## v12.44 — taking a case off the shelf, folded bookends
+
+- `components/case-pull.tsx`: a CSS 3D box (spine, cover, edge, lid) that starts exactly over its spine, slides out, then turns to show the cover; reversed to put it back. Used by the cabinet (`display-shelf.tsx`) and the Collection's shelves view (`library-stacks.tsx`). `usePulled()` tracks what is out, so one case can go back while the next comes out. Web Animations API, one transform per frame from `frames()`; reduced motion skips it. The spine print is drawn at shelf size and scaled, so nothing on it jumps.
+- `BookendPicker` in `components/bookends.tsx` is a closed `<details>`; it holds the engraving too.

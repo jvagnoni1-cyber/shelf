@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 
 // Bookend designs for the shelf page: original film-themed silhouettes, cut
@@ -126,5 +127,38 @@ export function BookendArt({ design, side = "left", className }: { design: Booke
         {bookendPaths(design).map((d, index) => <path key={index} d={d} fillRule="evenodd" />)}
       </g>
     </svg>
+  );
+}
+
+const nameOf = (design: BookendDesign) => BOOKEND_DESIGNS.find(([id]) => id === design)?.[1] ?? "";
+
+/** The choice of bookends and the engraving, folded away until wanted. */
+export function BookendPicker({ value, onChange }: { value: BookendSettings; onChange: (change: Partial<BookendSettings>) => void }) {
+  const group = useId();
+  return (
+    <details className="den-bookends">
+      <summary>
+        <span className="den-bookends-now" aria-hidden="true"><BookendArt design={value.left} side="left" /><BookendArt design={value.right} side="right" /></span>
+        <span className="den-bookends-label"><strong>Bookends</strong><small>{value.left === value.right ? nameOf(value.left) : `${nameOf(value.left)} and ${nameOf(value.right).toLowerCase()}`}{value.name.trim() ? ` · “${value.name.trim()}”` : ""}</small></span>
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      <div className="den-bookends-body">
+        {(["left", "right"] as const).map((side) => <fieldset key={side} className="den-bookend-side">
+          <legend>{side === "left" ? "Left" : "Right"}</legend>
+          <div className="den-bookend-options">
+            {BOOKEND_DESIGNS.map(([id, label]) => <label key={id} className="den-bookend-option" title={label}>
+              <input type="radio" name={`${group}-${side}`} value={id} checked={value[side] === id} onChange={() => onChange({ [side]: id })} />
+              <BookendArt design={id} side={side} />
+              <span className="sr-only">{label}</span>
+            </label>)}
+          </div>
+        </fieldset>)}
+        <label className="den-engraving">
+          <span>Engraving</span>
+          <input type="text" value={value.name} maxLength={ENGRAVING_LIMIT} placeholder="The Collection" autoComplete="off" onChange={(event) => onChange({ name: event.target.value })} />
+          <small>The words on the shelf&rsquo;s plate, up to {ENGRAVING_LIMIT} letters.</small>
+        </label>
+      </div>
+    </details>
   );
 }

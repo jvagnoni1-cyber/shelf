@@ -1,8 +1,9 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Film, Lightbulb, LightbulbOff, Plus, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BookendArt, DEFAULT_BOOKENDS, type BookendSettings } from "./bookends";
+import { CasePull, usePulled, type Placement } from "./case-pull";
 import { DEFAULT_SPINE_DESIGN, MovieSpine, type SpineDesign } from "./movie-spine";
 
 export const SHELF_LIMIT = 10;
@@ -84,10 +85,10 @@ export function isLight(rgb: string) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150;
 }
 
-function Spine({ book, design, open, onToggle, buttonRef }: { book: ShelfBook; design: SpineDesign; open: boolean; onToggle: () => void; buttonRef: (node: HTMLButtonElement | null) => void }) {
+function Spine({ book, design, open, away, onToggle, buttonRef }: { book: ShelfBook; design: SpineDesign; open: boolean; away: boolean; onToggle: () => void; buttonRef: (node: HTMLButtonElement | null) => void }) {
   const style = spineStyleFor(book.format, book.label);
   return (
-    <li className={`shelf-book spine-${style}${open ? " open" : ""}`} style={{ "--book-h": `${SLOT_HEIGHT}px` } as CSSProperties}>
+    <li className={`shelf-book spine-${style}${away ? " open" : ""}`} style={{ "--book-h": `${SLOT_HEIGHT}px` } as CSSProperties}>
       <button ref={buttonRef} type="button" className="shelf-book-button" onClick={onToggle} aria-expanded={open}>
         <span className="sr-only">{book.title}{book.year ? ` (${book.year})` : ""}. {open ? "Put back" : "Take off the shelf"}</span>
         <MovieSpine className="book-spine" design={design} film={{ ...book, id: book.key }} />
@@ -95,6 +96,12 @@ function Spine({ book, design, open, onToggle, buttonRef }: { book: ShelfBook; d
     </li>
   );
 }
+
+// In front of its own slot, kept inside the cabinet, feet on the shelf.
+const standInCabinet: Placement = (home, size, layer) => ({
+  left: Math.min(Math.max(home.x + home.w / 2 - size.w / 2, 12), Math.max(12, layer.width - size.w - 12)),
+  top: home.y + home.h - size.h,
+});
 
 export function DisplayShelf({
   books,
@@ -122,41 +129,17 @@ export function DisplayShelf({
   onLight?: (on: boolean) => void;
   renderCover: (book: ShelfBook) => ReactNode;
 }) {
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const { out, openKey, toggle, putBack, settled } = usePulled();
   const openBook = books.find((book) => book.key === openKey) ?? null;
   const openIndex = openBook ? books.indexOf(openBook) : -1;
-  const unitRef = useRef<HTMLDivElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const pulloutRef = useRef<HTMLButtonElement>(null);
-  // Where the pulled-out cover sits: centred on its spine, kept inside the unit.
-  const [pulloutLeft, setPulloutLeft] = useState(0);
 
   useEffect(() => {
     if (!openKey) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpenKey(null); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") putBack(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openKey]);
-
-  useLayoutEffect(() => {
-    if (!openKey) return;
-    const place = () => {
-      const unit = unitRef.current;
-      const button = buttons.current.get(openKey);
-      if (!unit || !button) return;
-      const width = pulloutRef.current?.offsetWidth ?? 150;
-      const unitBox = unit.getBoundingClientRect();
-      const box = button.getBoundingClientRect();
-      const centre = box.left - unitBox.left + box.width / 2;
-      // The unit's frame is a border, so offset from its padding edge.
-      const inner = unit.clientWidth;
-      const frame = (unitBox.width - inner) / 2;
-      setPulloutLeft(Math.min(Math.max(centre - frame - width / 2, 8), inner - width - 8));
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [openKey, books]);
+  }, [openKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [visitorLight, setVisitorLight] = useState<boolean | null>(null);
   const lit = onLight ? bookends.light : visitorLight ?? bookends.light;
@@ -165,7 +148,7 @@ export function DisplayShelf({
 
   return (
     <div className="display-shelf">
-      <div className={`shelf-unit${openBook ? " has-open" : ""}`} ref={unitRef} data-light={lit ? "on" : "off"} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
+      <div className={`shelf-unit${openBook ? " has-open" : ""}`} data-light={lit ? "on" : "off"} style={{ "--n": Math.max(slots, 1) } as CSSProperties}>
         <span className="shelf-cab off" aria-hidden="true" />
         <span className="shelf-cab on" aria-hidden="true" />
         <ol className="shelf-row" aria-label={ownerName ? `${ownerName}'s shelf` : "Your shelf"}>
@@ -176,7 +159,8 @@ export function DisplayShelf({
               book={book}
               design={design}
               open={book.key === openKey}
-              onToggle={() => setOpenKey((current) => (current === book.key ? null : book.key))}
+              away={out.some((entry) => entry.key === book.key)}
+              onToggle={() => toggle(book.key)}
               buttonRef={(node) => { if (node) buttons.current.set(book.key, node); else buttons.current.delete(book.key); }}
             />
           ))}
@@ -190,11 +174,11 @@ export function DisplayShelf({
           )}
           <li className="shelf-bookend right" aria-hidden="true"><BookendArt design={bookends.right} side="right" /></li>
         </ol>
-        {openBook && (
-          <button key={openBook.key} ref={pulloutRef} type="button" className="shelf-pullout" style={{ left: pulloutLeft }} onClick={() => setOpenKey(null)} aria-label={`Put ${openBook.title} back`}>
-            {renderCover(openBook)}
-          </button>
-        )}
+        {out.map((entry) => {
+          const book = books.find((candidate) => candidate.key === entry.key);
+          return book && <CasePull key={entry.key} film={{ ...book, id: book.key }} design={design} cover={renderCover(book)} from={() => buttons.current.get(entry.key)}
+            width={(unit) => Math.min(236, Math.max(150, unit * 0.58))} place={standInCabinet} closing={entry.closing} onPutBack={putBack} onSettled={() => settled(entry.key)} />;
+        })}
         <div className="shelf-plank" aria-hidden="true"><span className="shelf-nameplate">{bookends.name.trim() || "The Collection"}</span></div>
       </div>
 
@@ -213,7 +197,7 @@ export function DisplayShelf({
             <button type="button" onClick={() => onOpenFilm(openBook.key)}><Film aria-hidden="true" /> Open film</button>
             {onMove && <><button type="button" onClick={() => onMove(openBook.key, -1)} disabled={openIndex <= 0} aria-label="Move left"><ChevronLeft aria-hidden="true" /></button>
             <button type="button" onClick={() => onMove(openBook.key, 1)} disabled={openIndex >= books.length - 1} aria-label="Move right"><ChevronRight aria-hidden="true" /></button></>}
-            {onRemove && <button type="button" onClick={() => { onRemove(openBook.key); setOpenKey(null); }} aria-label="Remove from shelf"><X aria-hidden="true" /></button>}
+            {onRemove && <button type="button" onClick={() => { putBack(); onRemove(openBook.key); }} aria-label="Remove from shelf"><X aria-hidden="true" /></button>}
           </div>
         </div>
       ) : (
