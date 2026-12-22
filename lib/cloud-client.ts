@@ -125,7 +125,7 @@ export async function searchProfiles(term: string): Promise<Profile[]> {
 
 // ---- Shelf link (12.41): a shelf anyone with the link can open
 export type SharedEdition = Omit<PublicEdition, "user_id" | "pressing_year" | "country" | "extras">;
-export type SharedShelf = { username: string; display_name: string; state: Omit<PublicState, "user_id"> | null; editions: SharedEdition[] };
+export type SharedShelf = { username: string; display_name: string; show_collection?: boolean; show_wantlist?: boolean; state: Omit<PublicState, "user_id"> | null; editions: SharedEdition[] };
 
 /** Kept apart from PROFILE_COLUMNS so everything else works before the
  * column exists. */
@@ -142,6 +142,23 @@ export async function setShareLink(id: string, on: boolean): Promise<boolean> {
   const client = await cloud();
   const row = await must(client.from("profiles").update({ share_link: on }).eq("id", id).select("share_link").single()) as { share_link: boolean };
   return row.share_link;
+}
+// ---- Who can see what (12.43). Enforced by the database, which doesn't send
+// what is hidden; read here to explain an empty list and to change the choices.
+export type Privacy = { show_profile: boolean; show_collection: boolean; show_wantlist: boolean; show_ratings: boolean };
+const PRIVACY_COLUMNS = "show_profile, show_collection, show_wantlist, show_ratings";
+export async function getPrivacy(id: string): Promise<Privacy | "unavailable"> {
+  const client = await cloud();
+  const { data, error } = await client.from("profiles").select(PRIVACY_COLUMNS).eq("id", id).maybeSingle();
+  if (error) {
+    if (error.code === "42703" || error.code === "PGRST204") return "unavailable";
+    throw new Error(friendlyError(error));
+  }
+  return (data as Privacy | null) ?? "unavailable";
+}
+export async function setPrivacy(id: string, patch: Partial<Privacy>): Promise<Privacy> {
+  const client = await cloud();
+  return await must(client.from("profiles").update(patch).eq("id", id).select(PRIVACY_COLUMNS).single()) as Privacy;
 }
 /** For visitors without an account, so it doesn't load the accounts library.
  * Null when nobody by that name shares their shelf. */

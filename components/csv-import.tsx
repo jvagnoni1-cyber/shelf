@@ -23,7 +23,7 @@ function downloadTemplate() {
 
 type Loaded = { name: string; rows: ImportRow[]; fields: ImportField[]; truncated: boolean };
 
-export function CsvImport<T extends LibraryFilm>({ films, existing, disabled, onImport, onUndo, renderCover }: {
+export function CsvImport<T extends LibraryFilm>({ films, existing, disabled, onImport, onUndo, renderCover, room = Infinity, onNeedAccount }: {
   films: readonly T[];
   existing: Existing[];
   disabled?: boolean;
@@ -31,6 +31,9 @@ export function CsvImport<T extends LibraryFilm>({ films, existing, disabled, on
   onImport: (rows: PlannedRow<T>[]) => string[];
   onUndo: (ids: string[]) => void;
   renderCover: (film: T) => ReactNode;
+  /** How many can be added without an account; the rest need one. */
+  room?: number;
+  onNeedAccount?: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -57,6 +60,7 @@ export function CsvImport<T extends LibraryFilm>({ films, existing, disabled, on
 
   const plan = useMemo(() => loaded ? planImport(loaded.rows, films, existing, fallback) : [], [loaded, films, existing, fallback]);
   const adding = plan.filter((entry) => !entry.skip);
+  const fits = adding.slice(0, room);
   const matched = adding.filter((entry) => entry.film);
   const unmatched = adding.filter((entry) => !entry.film);
   const guessed = matched.filter((entry) => entry.guessed);
@@ -66,8 +70,8 @@ export function CsvImport<T extends LibraryFilm>({ films, existing, disabled, on
   const toWant = adding.filter((entry) => entry.status === "wanted").length;
 
   function runImport() {
-    if (!loaded || !adding.length) return;
-    const ids = onImport(adding);
+    if (!loaded || !fits.length) return;
+    const ids = onImport(fits);
     setDone({ ids, count: ids.length, name: loaded.name });
     setUndone(false);
     setLoaded(null);
@@ -121,9 +125,10 @@ export function CsvImport<T extends LibraryFilm>({ films, existing, disabled, on
               </li>)}
             </ol>
             {adding.length > preview.length && <button type="button" className="import-more" onClick={() => setShowAll(true)}>Show all {adding.length}</button>}
+            {fits.length < adding.length && <p className="import-problem"><CircleAlert aria-hidden="true" /> <span>{fits.length ? `Without an account there’s room for ${fits.length} of these ${adding.length}.` : "There’s no room for more films without an account."} It&rsquo;s free, then import the whole file. <button type="button" className="import-undo" onClick={() => { setLoaded(null); onNeedAccount?.(); }}>Create an account</button></span></p>}
             <DialogFooter className="import-actions">
               <Button variant="outline" onClick={() => setLoaded(null)}>Cancel</Button>
-              <Button onClick={runImport} disabled={!adding.length}>{adding.length ? `Import ${adding.length} edition${adding.length === 1 ? "" : "s"}` : "Nothing new to import"}</Button>
+              <Button onClick={runImport} disabled={!fits.length}>{adding.length ? `Import ${fits.length < adding.length && fits.length ? "the first " : ""}${fits.length || adding.length} edition${(fits.length || adding.length) === 1 ? "" : "s"}` : "Nothing new to import"}</Button>
             </DialogFooter>
           </>}
         </DialogContent>

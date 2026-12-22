@@ -71,6 +71,10 @@ import { NewsPage, NewsTeaser } from "../components/news";
 import { ComingSoonPage, ComingSoonTeaser, type UpcomingDisc } from "../components/coming-soon";
 import { useNews, type FilmIndex } from "../lib/news";
 import { FollowFeed, OwnFollowLine, PeoplePage, PublicProfilePage, type PosterArgs } from "../components/social";
+import { AccountPrompt, TrialCount } from "../components/account-prompt";
+import { PrivacyPanel } from "../components/privacy-choices";
+import { shelfCases } from "../lib/shelf-cases";
+import { trialRoom } from "../lib/trial";
 import { useCloudAccount } from "../lib/use-cloud-account";
 import type { StateRow } from "../lib/cloud-sync";
 import { moviePosterDbSearchUrl } from "../lib/poster-search";
@@ -198,7 +202,7 @@ const BOOKENDS_KEY = "disc-archive:bookends:v1";
 const SPINE_DESIGN_KEY = "disc-archive:spine-design:v1";
 const PROFILE_KEY = "disc-archive:profile:v1";
 // Shown in Settings; bump with each release so an update is easy to confirm.
-const APP_VERSION = "12.42";
+const APP_VERSION = "12.43";
 const POSTER_CHOICE_KEY = "disc-archive:poster-choice:v1";
 const PAGE_SIZE = 30;
 const FORMATS = ["All", "4K UHD", "Blu-ray", "DVD", "VHS", "3D Blu-ray", "Box Set"];
@@ -710,6 +714,19 @@ export default function Home() {
     openSettings();
     window.setTimeout(() => document.getElementById(headingId)?.closest("section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
   }
+  // Trying Shelf without an account: up to TRIAL_LIMIT films (lib/trial.ts).
+  const [promptOpen, setPromptOpen] = useState(false);
+  const trialRoomNow = useRef(Infinity);
+  /** True, with the account prompt shown, when there is no room to add. */
+  function needsAccount() {
+    if (trialRoomNow.current > 0) return false;
+    setPromptOpen(true);
+    return true;
+  }
+  function openSignUp() {
+    setPromptOpen(false);
+    openSettingsAt("account-title");
+  }
   function openPerson(slug: string) {
     window.location.hash = `/person/${encodeURIComponent(slug)}`;
     window.scrollTo({ top: 0 });
@@ -1209,6 +1226,7 @@ export default function Home() {
   const draftExtras = [draft.packaging !== "Standard" && draft.packaging, draft.label, draft.edition, draft.region && regionLabel(draft.region)].filter(Boolean).join(" · ");
 
   function openScanner() {
+    if (needsAccount()) return;
     setEditorOpen(false);
     setScanOpen(true);
   }
@@ -1216,6 +1234,7 @@ export default function Home() {
   function chooseScanned(choice: ScanChoice<FilmReference>) {
     const { film, edition } = choice;
     setScanOpen(false);
+    if (needsAccount()) return;
     setEditingId(null);
     setMoreOpen(false);
     setEditorRun((run) => run + 1);
@@ -1271,6 +1290,7 @@ export default function Home() {
   }
 
   function openBlankEditor() {
+    if (needsAccount()) return;
     setMoreOpen(false);
     setScannedCode(null);
     setEditingId(null);
@@ -1285,6 +1305,7 @@ export default function Home() {
       openItemEditor(existing);
       return;
     }
+    if (needsAccount()) return;
     setEditingId(null);
     setMoreOpen(false);
     setScannedCode(null);
@@ -1296,6 +1317,7 @@ export default function Home() {
   /** The wantlist form for a disc from Coming soon, with what is known of it. */
   function wantUpcoming(disc: UpcomingDisc) {
     const film = disc.filmKey ? LIBRARY_BY_KEY.get(disc.filmKey) : undefined;
+    if (needsAccount()) return;
     setEditingId(null);
     setMoreOpen(true);
     setScannedCode(null);
@@ -1342,6 +1364,7 @@ export default function Home() {
     if (!title) return;
     const next = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
     const existing = editingId ? items.find((item) => item.id === editingId) : undefined;
+    if (!existing && needsAccount()) return;
     const yearValue = Number(draft.year);
     // Director and genre are tucked away when adding, so the library fills them.
     const known = existing ? undefined : LIBRARY_BY_KEY.get(filmKey(title, yearValue || undefined));
@@ -1377,6 +1400,12 @@ export default function Home() {
     // What the person saved for a scanned barcode is what it means from now on.
     if (scannedCode && !existing) void rememberBarcode(scannedCode, { title: item.title, year: item.year, format: item.format, packaging: item.packaging, edition: item.edition, label: item.label }, Boolean(me));
     setScannedCode(null);
+    // That was the last one: straight to the prompt, not another empty form.
+    if (next && !existing && trialRoomNow.current <= 1) {
+      setEditorOpen(false);
+      setPromptOpen(true);
+      return;
+    }
     if (next === "add-next") {
       setDraft({ ...blankDraft(item.status), format: item.format });
       setMoreOpen(false);
@@ -1520,7 +1549,7 @@ export default function Home() {
   }
 
   // Accounts: this device's data syncs with the signed-in account.
-  const cloudState = useMemo<StateRow>(() => ({ shelf, ratings, shelf_theme: shelfTheme, bookends: { ...bookends, spineDesign } as unknown as Record<string, unknown>, poster_choices: posterChoices }), [shelf, ratings, shelfTheme, bookends, spineDesign, posterChoices]);
+  const cloudState = useMemo<StateRow>(() => ({ shelf, ratings, shelf_theme: shelfTheme, bookends: { ...bookends, spineDesign, cases: shelfCases(shelfBooks) } as unknown as Record<string, unknown>, poster_choices: posterChoices }), [shelf, ratings, shelfTheme, bookends, spineDesign, posterChoices, shelfBooks]);
   const applyCloudState = useCallback((state: StateRow) => {
     if (Array.isArray(state.shelf)) setShelf(canonicalKeyList(state.shelf.filter((value): value is string => typeof value === "string")).slice(0, SHELF_LIMIT));
     if (state.ratings && typeof state.ratings === "object") setRatings(canonicalKeyMap(Object.fromEntries(Object.entries(state.ratings).filter((entry): entry is [string, number] => typeof entry[1] === "number" && entry[1] >= 0.5 && entry[1] <= 5 && entry[1] * 2 === Math.round(entry[1] * 2)))));
@@ -1535,6 +1564,9 @@ export default function Home() {
   }, []);
   const account = useCloudAccount({ hydrated, items, setItems, state: cloudState, applyState: applyCloudState, worth: collectionValue.totalWorth });
   const me = account.user?.id ?? "";
+
+  const trialRoomLeft = trialRoom(items.length, account.known);
+  useEffect(() => { trialRoomNow.current = trialRoomLeft; }, [trialRoomLeft]);
 
   // A new account sees the welcome once on this device, on Home.
   const [welcomeOpen, setWelcomeOpen] = useState(false);
@@ -1717,6 +1749,7 @@ export default function Home() {
           <header className="settings-page-header"><p className="eyebrow">App &amp; data</p><h1 id="settings-title">Settings</h1></header>
           {storageError && <p role="alert" className="data-warning">{storageError}</p>}
           <AccountPanel account={account} localName={profileName} onSignedUp={() => changeTab("home")} />
+          <PrivacyPanel account={account} />
           <ShelfLinkPanel account={account} />
           <ShelfAppearance design={spineDesign} onChange={chooseSpineDesign} films={appearanceFilms} />
           <section className="settings-panel" aria-labelledby="settings-app">
@@ -1738,6 +1771,8 @@ export default function Home() {
               existing={items}
               disabled={!hydrated || Boolean(storageError)}
               onImport={importRows}
+              room={hydrated ? trialRoomLeft : Infinity}
+              onNeedAccount={openSignUp}
               onUndo={undoImport}
               renderCover={(film) => <CoverImage title={film.title} year={film.year} artworkUrl={film.artworkUrl} />}
             />
@@ -1905,6 +1940,7 @@ export default function Home() {
               <div><p className="eyebrow">{tab === "owned" ? "My collection" : tab === "wanted" ? "My wantlist" : "Reference index"}</p><h1>{tab === "owned" ? "Collected editions" : tab === "wanted" ? "Titles to find" : "Film library"}</h1>{tab === "library" && <p className="results-note">Browse the reference list, then add a specific DVD or Blu-ray edition to your shelf.</p>}</div>
               <div className="results-tools"><span>{records.length} {records.length === 1 ? "title" : "titles"}</span><NativeSelect aria-label="Sort titles" value={sort} onChange={(event) => setSort(event.target.value)}>{sortOptions.map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}</NativeSelect></div>
             </div>
+            {hydrated && tab !== "library" && items.length > 0 && !account.known && <TrialCount count={items.length} onSignUp={openSignUp} />}
             <PeopleMatches people={peopleHits} onOpenPerson={openPerson} />
 
             {!hydrated && tab !== "library" ? (
@@ -1941,7 +1977,8 @@ export default function Home() {
       </main>
 
       <InstallBanner hidden={editorOpen || scanOpen || welcomeOpen || route.kind === "settings" || (route.kind === "user" && !me)} />
-      <Welcome open={welcomeOpen} name={account.profile?.display_name || account.profile?.username || ""} onClose={() => setWelcomeOpen(false)} onAction={welcomeAction} />
+      <Welcome open={welcomeOpen} name={account.profile?.display_name || account.profile?.username || ""} onClose={() => setWelcomeOpen(false)} onAction={welcomeAction} userId={me || undefined} />
+      <AccountPrompt open={promptOpen} count={items.length} onClose={() => setPromptOpen(false)} onSignUp={openSignUp} />
 
       <nav className="mobile-bottom-nav" aria-label="Primary navigation">
         <button type="button" className={navTab === "home" ? "active" : ""} aria-current={navTab === "home" ? "page" : undefined} onClick={() => changeTab("home")}><HomeIcon /><span>Home</span></button>

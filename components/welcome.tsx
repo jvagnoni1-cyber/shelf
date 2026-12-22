@@ -1,7 +1,8 @@
 "use client";
 // Shown once to a new account: what the screens mean, then a few ways to get
-// going. Three short steps; every step can be skipped.
+// going. A few short steps; every step can be skipped.
 import { useState } from "react";
+import { PrivacyChoices, usePrivacy } from "./privacy-choices";
 import { Bookmark, CirclePlus, Disc3, FileSpreadsheet, Home as HomeIcon, LibraryBig, Palette, ScanBarcode, Star, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -22,16 +23,20 @@ export function markWelcomeSeen(userId: string) {
 
 export type WelcomeAction = "scan" | "add" | "import" | "friends" | "style";
 
-export function Welcome({ open, name, onClose, onAction }: { open: boolean; name: string; onClose: () => void; onAction: (action: WelcomeAction) => void }) {
+export function Welcome({ open, name, userId, onClose, onAction }: { open: boolean; name: string; userId?: string; onClose: () => void; onAction: (action: WelcomeAction) => void }) {
   const [step, setStep] = useState(0);
-  const steps = 3;
+  const privacy = usePrivacy(open ? userId : undefined);
+  // The privacy step is there once the database can keep the choices.
+  const pages = ["bar", "profile", ...(privacy.value && privacy.value !== "unavailable" ? ["privacy"] : []), "start"];
+  const steps = pages.length;
+  const page = pages[Math.min(step, steps - 1)];
   const close = () => { setStep(0); onClose(); };
   const act = (action: WelcomeAction) => { setStep(0); onAction(action); };
 
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!value) close(); }}>
       <DialogContent className="welcome-dialog" aria-describedby="welcome-lead">
-        {step === 0 && <>
+        {page === "bar" && <>
           <span className="welcome-mark" aria-hidden="true"><Disc3 /></span>
           <DialogTitle className="welcome-title">Welcome to Shelf{name ? `, ${name}` : ""}</DialogTitle>
           <DialogDescription id="welcome-lead" className="welcome-lead">Your physical film collection, in your pocket. Here&rsquo;s the bar at the bottom of the screen:</DialogDescription>
@@ -43,7 +48,7 @@ export function Welcome({ open, name, onClose, onAction }: { open: boolean; name
             <li><LibraryBig aria-hidden="true" /><span><strong>Library</strong> Thousands of films on disc to browse and add.</span></li>
           </ul>
         </>}
-        {step === 1 && <>
+        {page === "profile" && <>
           <DialogTitle className="welcome-title">Reading a profile</DialogTitle>
           <DialogDescription id="welcome-lead" className="welcome-lead">Every profile, yours and your friends&rsquo;, shows the same figures:</DialogDescription>
           <dl className="welcome-terms">
@@ -55,7 +60,12 @@ export function Welcome({ open, name, onClose, onAction }: { open: boolean; name
           </dl>
           <p className="welcome-note">What you paid, notes and where you bought things are never shown to anyone.</p>
         </>}
-        {step === 2 && <>
+        {page === "privacy" && <>
+          <DialogTitle className="welcome-title">Who can see what</DialogTitle>
+          <DialogDescription id="welcome-lead" className="welcome-lead">Your lists start private. Turn on what you&rsquo;d like other collectors to see. You can change this any time in Settings.</DialogDescription>
+          <PrivacyChoices privacy={privacy} />
+        </>}
+        {page === "start" && <>
           <DialogTitle className="welcome-title">Get started</DialogTitle>
           <DialogDescription id="welcome-lead" className="welcome-lead">Pick one now, or do it any time later.</DialogDescription>
           <div className="welcome-actions">

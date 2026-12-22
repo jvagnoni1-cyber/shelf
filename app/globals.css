@@ -2843,3 +2843,18 @@ body { overflow-x: clip; }
 .shelf-switch[aria-checked="true"] .shelf-switch-track { background: var(--brass); }
 .shelf-switch[aria-checked="true"] .shelf-switch-track::after { transform: translateX(18px); }
 @media (prefers-reduced-motion: reduce) { .shelf-cab.on, .den-page .shelf-row, .den-page .shelf-unit .ms-case::after, .shelf-nameplate, .den-shell::before, .shelf-switch-track, .shelf-switch-track::after { transition: none; } }
+
+/* Trying without an account, and who can see what (12.43) */
+.trial-count { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 16px; color: var(--muted-foreground); font-size: .88rem; }
+.trial-count button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.account-prompt ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; list-style: disc; }
+.account-prompt p { margin: 0; }
+.privacy-choices { display: grid; gap: 4px; }
+.privacy-choices .account-toggle { align-items: flex-start; margin: 0; padding: 8px 0; }
+.privacy-choices .account-toggle input { flex: 0 0 auto; margin-top: 1px; }
+.privacy-choices .account-toggle > span { display: grid; gap: 3px; }
+.privacy-choices .account-toggle strong { margin: 0; font-family: inherit; font-size: .98rem; font-weight: 600; line-height: 1.35; }
+.account-prompt [data-slot="dialog-header"] { padding-right: 28px; text-align: left; }
+.account-prompt { border-color: var(--rule); background: var(--paper); color: var(--ink); }
+.privacy-choices small { color: var(--muted-foreground); font-size: .82rem; line-height: 1.4; }
+.profile-hidden { margin: 28px 0; }

@@ -3,7 +3,7 @@
 import type { User } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as cloudApi from "./cloud-client";
-import { EMPTY_BASE, mergeEditions, mergeState, rowHash, stateHash, type StateRow, type SyncBase } from "./cloud-sync";
+import { casesAreOld, EMPTY_BASE, mergeEditions, mergeState, rowHash, stateHash, type StateRow, type SyncBase } from "./cloud-sync";
 import type { DiscItem } from "./shelf-types";
 
 export const SYNC_KEY = "disc-archive:sync:v1";
@@ -20,6 +20,12 @@ function readStored(): Stored | null {
 }
 function writeStored(stored: Stored) {
   try { localStorage.setItem(SYNC_KEY, JSON.stringify(stored)); } catch { /* Sync works again next time. */ }
+}
+
+/** Whether this device has been signed in to an account. Someone offline, or
+ * signed out for now, still has theirs. */
+function deviceHasAccount() {
+  return Boolean(readStored());
 }
 
 export type SyncStatus = "off" | "syncing" | "synced" | "error";
@@ -106,7 +112,7 @@ export function useCloudAccount({ hydrated, items, setItems, state, applyState, 
       const localState = stateRef.current;
       let deviceState = stateHash(localState);
       const action = mergeState(localState, remoteState, base.state);
-      if (action === "push") nextBase.state = { hash: stateHash(localState), at: await cloudApi.upsertState(localState) };
+      if (action === "push" || casesAreOld(localState, remoteState)) nextBase.state = { hash: stateHash(localState), at: await cloudApi.upsertState(localState) };
       else if (action === "pull" && remoteState) {
         const { updated_at, ...pulled } = remoteState;
         deviceState = stateHash(pulled);
@@ -184,6 +190,8 @@ export function useCloudAccount({ hydrated, items, setItems, state, applyState, 
     setProfile(await cloudApi.updateProfile(user.id, patch));
   }, [user]);
 
-  return { configured, user, profile, status, message, lastSynced, syncNow, signIn, signUp, signOut, saveProfile, recovering, linkMessage, requestReset, choosePassword };
+  // Nothing is limited where accounts aren't set up.
+  const known = !configured || Boolean(user) || (hydrated && deviceHasAccount());
+  return { configured, known, user, profile, status, message, lastSynced, syncNow, signIn, signUp, signOut, saveProfile, recovering, linkMessage, requestReset, choosePassword };
 }
 export type CloudAccount = ReturnType<typeof useCloudAccount>;

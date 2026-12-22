@@ -209,8 +209,13 @@ export function mergeEditions(local: DiscItem[], remote: RemoteEditionRow[], bas
   return { items, upserts, base: nextBase, pulled };
 }
 
+// `cases` (lib/shelf-cases.ts) is worked out from the collection, not chosen,
+// so it never counts as a change: otherwise a device not opened for a while
+// would look changed and overwrite a newer shelf.
 export function stateHash(state: StateRow) {
-  return hashOf({ shelf: state.shelf, ratings: state.ratings, shelf_theme: state.shelf_theme, bookends: state.bookends, poster_choices: state.poster_choices });
+  const bookends = { ...state.bookends };
+  delete bookends.cases;
+  return hashOf({ shelf: state.shelf, ratings: state.ratings, shelf_theme: state.shelf_theme, bookends, poster_choices: state.poster_choices });
 }
 
 // One record: push this device's, take the account's, or nothing.
@@ -227,6 +232,12 @@ export function mergeState(local: StateRow, remote: RemoteStateRow | null, base?
   }
   if (localChanged) return "push";
   return remoteChanged ? "pull" : "none";
+}
+
+/** Both sides agree on everything chosen, but the account's case details are
+ * missing or old: safe to send, as nothing else differs. */
+export function casesAreOld(local: StateRow, remote: RemoteStateRow | null): boolean {
+  return Boolean(remote && local.bookends?.cases) && stateHash(local) === stateHash(remote as StateRow) && hashOf(local.bookends.cases) !== hashOf(remote?.bookends?.cases ?? null);
 }
 
 export const USERNAME = /^[a-z0-9_]{3,20}$/;

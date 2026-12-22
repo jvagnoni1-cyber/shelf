@@ -3,6 +3,7 @@
 import { Eye, EyeOff, LogOut, RefreshCw } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { friendlyError } from "../lib/cloud-client";
+import { TRIAL_LIMIT } from "../lib/trial";
 import { usernameProblem } from "../lib/cloud-sync";
 import type { CloudAccount } from "../lib/use-cloud-account";
 import { Button } from "./ui/button";
@@ -76,8 +77,7 @@ export function AccountPanel({ account, localName, onSignedUp }: { account: Clou
           <input type="checkbox" checked={profile.show_worth} onChange={(event) => { void account.saveProfile({ show_worth: event.target.checked }).catch((problem) => setError(friendlyError(problem))); }} />
           <span>Show my collection&rsquo;s worth on my profile</span>
         </label>}
-        <p className="account-privacy">People who follow you see your collection, wantlist, shelf and ratings. What you paid, worth of each edition, notes and where you bought stay private.</p>
-        {error && <p className="account-error" role="alert">{error}</p>}
+                {error && <p className="account-error" role="alert">{error}</p>}
         <div className="backup-actions">
           <Button type="button" variant="outline" onClick={() => { void account.syncNow(); }} disabled={account.status === "syncing"}><RefreshCw /> Sync now</Button>
           <Button type="button" variant="outline" onClick={() => { void account.signOut(); }}><LogOut /> Sign out</Button>
@@ -120,7 +120,7 @@ export function AccountPanel({ account, localName, onSignedUp }: { account: Clou
   return (
     <section className="settings-panel account-panel" aria-labelledby="account-title">
       <h2 id="account-title">{mode === "signup" ? "Create your account" : mode === "forgot" ? "Reset your password" : "Sign in"}</h2>
-      <p>{mode === "signup" ? "Keep your collection on every device, and follow your friends' shelves. Your collection on this device comes with you." : mode === "forgot" ? "Enter the email you signed up with and we’ll send you a link to choose a new password." : "Sign in to sync this device with your account."}</p>
+      <p>{mode === "signup" ? `Add more than ${TRIAL_LIMIT} films, see them on every device and follow other collectors. What’s on this device comes with you.` : mode === "forgot" ? "Enter the email you signed up with and we’ll send you a link to choose a new password." : "Sign in to sync this device with your account."}</p>
       {account.linkMessage && <p className="account-error" role="alert">{account.linkMessage}</p>}
       <form className="account-form" onSubmit={submit}>
         {mode === "signup" && <>

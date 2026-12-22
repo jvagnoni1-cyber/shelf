@@ -7,11 +7,13 @@ import * as cloudApi from "../lib/cloud-client";
 import type { FeedEntry, Profile, SharedEdition, SharedShelf } from "../lib/cloud-client";
 import { filmKey } from "../lib/film-keys";
 import { initialsOf } from "./account-panel";
+import { TRIAL_LIMIT } from "../lib/trial";
 import { Button } from "./ui/button";
 import { LibraryStacks, type StackBook } from "./library-stacks";
 import { isSpineDesign } from "./movie-spine";
 import { bookendSettingsFrom } from "./bookends";
 import { DisplayShelf, ShelfStats, type ShelfBook } from "./display-shelf";
+import { shelfCase } from "../lib/shelf-cases";
 import { averageOf, editionStars } from "../lib/edition-ratings";
 
 export type PosterArgs = { title: string; year?: number; artworkUrl?: string; cover?: string };
@@ -125,7 +127,7 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
   onSignIn: () => void;
   onStart: () => void;
 }) {
-  const [data, setData] = useState<{ owner: Pick<Profile, "username" | "display_name">; editions: SharedEdition[]; state: SharedShelf["state"]; member?: { profile: Profile; counts: { followers: number; following: number }; following: boolean } } | null | "missing">(null);
+  const [data, setData] = useState<{ owner: Pick<Profile, "username" | "display_name">; editions: SharedEdition[]; state: SharedShelf["state"]; hidden?: { owned: boolean; wanted: boolean }; member?: { profile: Profile; counts: { followers: number; following: number }; following: boolean } } | null | "missing">(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"owned" | "wanted">("owned");
   const [view, setView] = useState<"grid" | "shelves">("grid");
@@ -136,13 +138,16 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
       try {
         if (!me) {
           const shared = await cloudApi.sharedShelf(username);
-          if (live) setData(shared ? { owner: shared, editions: shared.editions, state: shared.state } : "missing");
+          if (live) setData(shared ? { owner: shared, editions: shared.editions, state: shared.state, hidden: { owned: shared.show_collection === false, wanted: shared.show_wantlist === false } } : "missing");
           return;
         }
         const profile = await cloudApi.profileByUsername(username);
         if (!profile) { if (live) setData("missing"); return; }
-        const [collection, counts, followingList] = await Promise.all([cloudApi.publicCollection(profile.id), cloudApi.followCounts(profile.id), cloudApi.followingIds(me)]);
-        if (live) { setError(""); setData({ owner: profile, ...collection, member: { profile, counts, following: followingList.includes(profile.id) } }); }
+        const [collection, counts, followingList, privacy] = await Promise.all([cloudApi.publicCollection(profile.id), cloudApi.followCounts(profile.id), cloudApi.followingIds(me), cloudApi.getPrivacy(profile.id)]);
+        const hidden = { owned: false, wanted: false };
+        // Your own page shows you everything.
+        if (privacy !== "unavailable" && profile.id !== me) Object.assign(hidden, { owned: !privacy.show_collection, wanted: !privacy.show_wantlist });
+        if (live) { setError(""); setData({ owner: profile, ...collection, hidden, member: { profile, counts, following: followingList.includes(profile.id) } }); }
       } catch (problem) { if (live) setError(cloudApi.friendlyError(problem)); }
     })();
     return () => { live = false; };
@@ -160,7 +165,7 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
   if (data === "missing") return <section className="people-page"><button type="button" className="detail-back-link" onClick={onBack}><ArrowLeft aria-hidden="true" /> Back</button><h1>No one called @{username}</h1></section>;
   if (!loaded) return <section className="people-page" aria-busy="true"><p className="people-empty">Loading…</p></section>;
 
-  const { owner, state, member } = loaded;
+  const { owner, state, member, hidden } = loaded;
   const name = owner.display_name || owner.username;
   const worth = member?.profile.show_worth ? member.profile.worth : null;
   // Edition stars only (12.35); film ratings from older versions don't count.
@@ -173,7 +178,9 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
     return [{ key, title: edition?.title ?? film?.title ?? key, year: edition?.year ?? film?.year, artworkUrl: edition?.artwork_url || film?.artworkUrl, cover: edition?.cover || undefined }];
   });
   const firstAdded = Math.min(...owned.map((edition) => Number(edition.added_at) || Infinity));
-  const list = tab === "owned" ? owned : wanted;
+  // Only the lists they show; the first of them when the chosen one is hidden.
+  const shownTab = hidden?.[tab] ? (tab === "owned" ? "wanted" : "owned") : tab;
+  const list = shownTab === "owned" ? owned : wanted;
   // Acquisition numbers for Archive spines: the order things were added.
   const acquired = new Map([...owned].sort((a, b) => (Number(a.added_at) || 0) - (Number(b.added_at) || 0)).map((edition, index) => [edition.id, index + 1]));
   const ownerDesign = isSpineDesign(state?.bookends?.spineDesign) ? state.bookends.spineDesign : undefined;
@@ -188,8 +195,10 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
 
   const shelfBooks: ShelfBook[] = shelf.map((film) => {
     const edition = editionByFilm.get(film.key);
-    return { key: film.key, title: film.title, year: film.year, director: edition?.director, coverSrc: film.cover || film.artworkUrl || "", format: edition?.format, label: edition?.label, edition: edition?.edition,
-      packaging: edition?.packaging, discs: Number(edition?.disc_count) || undefined, catalogue: edition ? acquired.get(edition.id) : undefined };
+    // The shelf carries its own case details, for when the collection is hidden.
+    const onShelf = shelfCase(state?.bookends?.cases, film.key);
+    return { key: film.key, title: film.title, year: film.year, director: edition?.director || onShelf?.director, coverSrc: film.cover || onShelf?.cover || film.artworkUrl || "", format: edition?.format || onShelf?.format, label: edition?.label || onShelf?.label, edition: edition?.edition || onShelf?.edition,
+      packaging: edition?.packaging || onShelf?.packaging, discs: Number(edition?.disc_count || onShelf?.discs) || undefined, catalogue: edition ? acquired.get(edition.id) : Number(onShelf?.catalogue) || undefined };
   });
 
   return (
@@ -208,12 +217,12 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
 
       {/* Only figures this person has: no row of dashes for a rating or worth
           they haven't given or shared. */}
-      <div className="profile-stats profile-figures" aria-label={`${name}'s collection`} style={{ "--stat-cols": 2 + (average ? 1 : 0) + (worth !== null ? 1 : 0) } as CSSProperties}>
-        <div><strong>{owned.length}</strong><span>Collected</span></div>
-        <div><strong>{wanted.length}</strong><span>Wanted</span></div>
+      {!(hidden?.owned && hidden.wanted && !average && worth === null) && <div className="profile-stats profile-figures" aria-label={`${name}'s collection`} style={{ "--stat-cols": (hidden?.owned ? 0 : 1) + (hidden?.wanted ? 0 : 1) + (average ? 1 : 0) + (worth !== null ? 1 : 0) } as CSSProperties}>
+        {!hidden?.owned && <div><strong>{owned.length}</strong><span>Collected</span></div>}
+        {!hidden?.wanted && <div><strong>{wanted.length}</strong><span>Wanted</span></div>}
         {average > 0 && <div><strong>★{average.toFixed(1)}</strong><span>Edition rating</span></div>}
         {worth !== null && <div><strong>{money.format(worth)}</strong><span>Worth</span></div>}
-      </div>
+      </div>}
 
       {/* Their own cabinet: theme, bookends, engraving and spine design. */}
       {shelfBooks.length > 0 && <section className="site-frame is-den shared-cabinet" data-shelf-theme={state?.shelf_theme || "den"} aria-labelledby="shared-cabinet-title">
@@ -225,18 +234,18 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
         </div>
       </section>}
 
-      <section className="home-section">
+      {hidden?.owned && hidden.wanted ? <p className="people-empty profile-hidden">{name} keeps their collection and wantlist private.</p> : <section className="home-section">
         <div className="home-section-heading">
           <div className="people-tabs" role="group" aria-label="Show">
-            <button type="button" aria-pressed={tab === "owned"} onClick={() => setTab("owned")}>Collection {owned.length}</button>
-            <button type="button" aria-pressed={tab === "wanted"} onClick={() => setTab("wanted")}>Wantlist {wanted.length}</button>
+            {!hidden?.owned && <button type="button" aria-pressed={shownTab === "owned"} onClick={() => setTab("owned")}>Collection {owned.length}</button>}
+            {!hidden?.wanted && <button type="button" aria-pressed={shownTab === "wanted"} onClick={() => setTab("wanted")}>Wantlist {wanted.length}</button>}
           </div>
           <div className="view-switch public-view-switch" role="group" aria-label="Choose view">
             <button type="button" aria-pressed={view === "grid"} aria-label="Grid view" onClick={() => setView("grid")}><Grid3X3 aria-hidden="true" /></button>
             <button type="button" aria-pressed={view === "shelves"} aria-label="Shelves view" onClick={() => setView("shelves")}><Library aria-hidden="true" /></button>
           </div>
         </div>
-        {!list.length ? <p className="people-empty">{tab === "owned" ? "Nothing in the collection yet." : "The wantlist is empty."}</p>
+        {!list.length ? <p className="people-empty">{shownTab === "owned" ? "Nothing in the collection yet." : "The wantlist is empty."}</p>
           : view === "shelves" ? <LibraryStacks books={books} design={ownerDesign} onOpenFilm={onOpenFilm} renderCover={(book) => renderPoster({ title: book.title, year: book.year, artworkUrl: book.coverSrc })} />
           : <ul className="public-grid">{list.map((edition) => {
             const key = filmKey(edition.title, edition.year ?? undefined);
@@ -246,11 +255,11 @@ export function PublicProfilePage({ username, me, renderPoster, filmForKey, onOp
               <span>{[edition.year, edition.label || edition.format].filter(Boolean).join(" · ")}</span>
             </button></li>;
           })}</ul>}
-      </section>
+      </section>}
 
       {!member && <section className="shared-invite" aria-labelledby="shared-invite-title">
         <h2 id="shared-invite-title">Got a shelf of your own?</h2>
-        <p>Catalogue your discs and tapes, and show off your ten best. It&rsquo;s free, and you don&rsquo;t need an account to start.</p>
+        <p>Catalogue your discs and tapes, and show off your ten best. It&rsquo;s free, and you can try it with {TRIAL_LIMIT} films before you sign up.</p>
         <div className="shared-actions"><Button type="button" onClick={onStart}>Start your shelf</Button><Button type="button" variant="outline" onClick={onSignIn}>Sign in</Button></div>
       </section>}
     </div>

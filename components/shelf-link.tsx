@@ -61,7 +61,7 @@ export function ShelfLinkPanel({ account }: { account: CloudAccount }) {
   return (
     <section className="settings-panel shelf-link-panel" id="settings-link" aria-labelledby="settings-link-title">
       <h2 id="settings-link-title">Shelf link</h2>
-      <p>A link friends can open without an account. It shows your name, shelf, collection, wantlist and edition ratings. It never shows what you paid, what anything is worth, your notes, where you bought things or your email.</p>
+      <p>A link friends can open without an account. It shows your name and ten-film shelf, plus whatever you’ve chosen under Who can see what. It never shows what anything is worth or your email.</p>
       {link.on === "unavailable" ? <p className="account-notice">Shelf links aren&rsquo;t switched on for this app yet.</p> : <>
         <label className="account-toggle">
           <input type="checkbox" checked={on} disabled={busy || link.on === null} onChange={async (event) => {
@@ -83,7 +83,6 @@ export function ShelfLinkPanel({ account }: { account: CloudAccount }) {
       </>}
       <p role="status" className="shelf-link-status">{message}</p>
       {error && <p className="account-error" role="alert">{error}</p>}
-      <p className="account-privacy">People signed in to Shelf can find your shelf by your username whether this is on or off.</p>
     </section>
   );
 }
